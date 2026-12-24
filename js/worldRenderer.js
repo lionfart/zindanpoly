@@ -78,7 +78,7 @@ export class ZindanVisualEngine {
     if (worldCanvas) worldCanvas.style.display = this.world ? 'block' : 'none';
     this.boardCanvas.classList.toggle('over-world', Boolean(this.world));
     document.body.classList.toggle('world-3d', Boolean(this.world));
-    this.diceHint = 0; // 1 or 2 while a roll button is hovered or held
+    this.diceHint = false; // while the roll button is hovered or held
     this.onSelectTile = onSelectTile;
     this.onSelectHero = onSelectHero;
     this.onArrive = onArrive;
@@ -1275,10 +1275,9 @@ export class ZindanVisualEngine {
     const s = this.state, me = s.players[s.turnIndex];
     if (s.phase !== 'PRE_ROLL' || !me || me.inJail || !this.canRollDice() || this.travelling) return [];
     const n = this.getTotalTiles(), out = [], hint = this.diceHint;
-    const last = hint === 1 ? 6 : 12;
-    for (let d = hint === 2 ? 2 : 1; d <= last; d++) {
-      const single = hint === 1 || (!hint && d <= 6);
-      out.push({ i: (me.position + d) % n, weight: hint ? (single ? 0.6 : (6 - Math.abs(7 - d)) / 6) : 0.12, color: single ? '#7dffc0' : '#ffd45c', beam: Boolean(hint) });
+    const single = Boolean(me.shackled);
+    for (let d = single ? 1 : 2; d <= (single ? 6 : 12); d++) {
+      out.push({ i: (me.position + d) % n, weight: hint ? (single ? 0.6 : (6 - Math.abs(7 - d)) / 6) : 0.12, color: single ? '#8fd6ff' : '#ffd45c', beam: hint });
     }
     return out;
   }

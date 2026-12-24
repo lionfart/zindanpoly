@@ -402,6 +402,9 @@ export class Room {
   // ---------- requests ----------
 
   /** Handles one message of a connection. Never throws and answers at most once. */
+  /** Whether any room can answer this request. */
+  static knows(event) { return Object.hasOwn(REQUESTS, event) || Object.hasOwn(ACTIONS, event); }
+
   receive(conn, event, rawPayload, rawReply) {
     if (this.closed || this.conns.get(conn.id) !== conn) return;
     let replied = false;
@@ -572,7 +575,7 @@ const watchCombat = (room) => room.kickCombat();
 const text = (v, fallback = '') => (typeof v === 'string' ? v : fallback);
 
 const ACTIONS = {
-  roll_dice: [(e, id, { dice }) => e.rollDice(id, dice === 1 ? 1 : 2), watchCombat],
+  roll_dice: [(e, id) => e.rollDice(id), watchCombat],
   pay_bail: (e, id) => e.payJailBail(id),
   tile_choice: [(e, id, { action, payload }) => e.handleTileChoice(id, text(action), isPlainObject(payload) ? payload : {}), watchCombat],
   propose_help_offer: (e, id) => e.offerSupport(id),
@@ -596,8 +599,8 @@ const ACTIONS = {
   cancel_trade: (e, id, { tradeId }) => e.cancelTrade(id, tradeId),
   auction_bid: (e, id, { amount }) => e.placeBid(id, amount),
   equip_all: (e, id) => e.equipAll(id),
-  use_card: (e, id, { cardUid }) => e.useHandCard(id, cardUid),
-  replace_skill: (e, id, { cardUid, replaceSkillId }) =>
-    (e.activeCombat || typeof replaceSkillId !== 'string' ? { error: 'Beceri değiştirilemedi.' } : e.useHandCard(id, cardUid, replaceSkillId)),
+  use_card: (e, id, { cardUid, step }) => e.useHandCard(id, cardUid, null, Number.isInteger(step) ? step : null),
+  replace_skill: (e, id, { cardUid, replaceSkillId, step }) =>
+    (e.activeCombat || typeof replaceSkillId !== 'string' ? { error: 'Beceri değiştirilemedi.' } : e.useHandCard(id, cardUid, replaceSkillId, Number.isInteger(step) ? step : null)),
   end_turn: [(e, id) => e.endTurn(id), (room) => room.continueFlow()]
 };

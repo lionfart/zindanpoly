@@ -1953,7 +1953,7 @@ button.seq-slot:disabled { cursor: not-allowed; opacity: 0.7; }
   border: 3px dashed rgba(253, 224, 71, 0.55); background: radial-gradient(ellipse at 50% 55%, rgba(253, 224, 71, 0.10), rgba(10, 6, 20, 0.15) 70%);
   animation: zoneIn 0.18s ease-out both; transition: background 0.15s ease, border-color 0.15s ease;
 }
-.drop-zone .dz-label { font-family: var(--font-pixel); font-size: 0.8rem; color: #fff7d6; padding: 10px 16px; border-radius: 12px; background: rgba(15, 10, 28, 0.85); border: 2px solid #a87a33; text-shadow: 1px 1px 0 #000; transition: transform 0.12s ease; }
+.drop-zone .dz-label { font: 700 1rem var(--font-ui); color: #fff7d6; padding: 10px 16px; border-radius: 12px; background: rgba(15, 10, 28, 0.85); border: 2px solid #a87a33; text-shadow: 1px 1px 0 #000; transition: transform 0.12s ease; }
 .drop-zone.hot { border-color: #fde047; border-style: solid; background: radial-gradient(ellipse at 50% 55%, rgba(253, 224, 71, 0.26), rgba(10, 6, 20, 0.2) 70%); }
 .drop-zone.hot .dz-label { border-color: #fde047; transform: scale(1.08); }
 .drop-zone.bad { border-color: rgba(248, 113, 113, 0.6); }
@@ -2128,12 +2128,11 @@ button.tray-skill .tray-skill-name { font-size: 0.56rem; line-height: 1.1; text-
 @keyframes dieWiggle { 30% { transform: rotate(-14deg) translateY(-3px); } 65% { transform: rotate(11deg); } }
 .roll-bar .act-btn { min-width: 0; }
 @media (max-width: 760px) {
-  /* two roll buttons side by side, the class skill on its own slim row above them */
-  .roll-bar { display: grid !important; grid-template-columns: 1.5fr 1fr; gap: 7px; width: 100%; }
+  /* the roll button on its own row, the class skill on a slim row above it */
+  .roll-bar { display: grid !important; grid-template-columns: 1fr; gap: 7px; width: 100%; }
   .roll-bar > .act-btn { width: 100%; min-width: 0; margin: 0; min-height: 58px; padding: 6px 10px !important; justify-content: center; }
-  .roll-bar > :not(.roll-btn) { grid-row: 1; grid-column: 1 / -1; min-height: 38px !important; }
-  .roll-bar > .roll-btn { grid-row: 2; }
-  .roll-bar .roll-btn[data-dice="1"] .act-lbl { font-size: 1rem; }
+  .roll-bar > :not(.roll-btn) { min-height: 38px !important; }
+  .roll-bar > .roll-btn { order: 1; }
 }
 @media (max-width: 760px) {
   .roll-bar > .turn-skill { min-height: 36px !important; height: 36px; padding: 2px 12px !important; }

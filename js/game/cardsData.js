@@ -423,7 +423,7 @@ const CARDS_POOL = [
     skillId: 'fireball',
     rarity: 'rare',
     icon: SKILL_ICONS.fireball,
-    desc: 'ÖĞREN: Kalıcı savaş becerisi kazandırır (en fazla 3 beceri; doluysa en eskisinin yerini alır).'
+    desc: 'ÖĞREN: Kalıcı savaş becerisi kazandırır (en fazla 3 beceri; doluysa hangisinin yerini alacağını seçersin).'
   },
   {
     id: 'sk_thunder',
@@ -432,7 +432,7 @@ const CARDS_POOL = [
     skillId: 'thunder',
     rarity: 'epic',
     icon: SKILL_ICONS.thunder,
-    desc: 'ÖĞREN: Kalıcı savaş becerisi kazandırır (en fazla 3 beceri; doluysa en eskisinin yerini alır).'
+    desc: 'ÖĞREN: Kalıcı savaş becerisi kazandırır (en fazla 3 beceri; doluysa hangisinin yerini alacağını seçersin).'
   },
   {
     id: 'sk_poison',
@@ -441,7 +441,7 @@ const CARDS_POOL = [
     skillId: 'poison',
     rarity: 'rare',
     icon: SKILL_ICONS.poison,
-    desc: 'ÖĞREN: Kalıcı savaş becerisi kazandırır (en fazla 3 beceri; doluysa en eskisinin yerini alır).'
+    desc: 'ÖĞREN: Kalıcı savaş becerisi kazandırır (en fazla 3 beceri; doluysa hangisinin yerini alacağını seçersin).'
   },
   {
     id: 'sk_shield',
@@ -450,7 +450,7 @@ const CARDS_POOL = [
     skillId: 'shield',
     rarity: 'rare',
     icon: SKILL_ICONS.shield,
-    desc: 'ÖĞREN: Kalıcı savaş becerisi kazandırır (en fazla 3 beceri; doluysa en eskisinin yerini alır).'
+    desc: 'ÖĞREN: Kalıcı savaş becerisi kazandırır (en fazla 3 beceri; doluysa hangisinin yerini alacağını seçersin).'
   },
   {
     id: 'sk_heal',
@@ -459,7 +459,7 @@ const CARDS_POOL = [
     skillId: 'heal',
     rarity: 'rare',
     icon: SKILL_ICONS.heal,
-    desc: 'ÖĞREN: Kalıcı savaş becerisi kazandırır (en fazla 3 beceri; doluysa en eskisinin yerini alır).'
+    desc: 'ÖĞREN: Kalıcı savaş becerisi kazandırır (en fazla 3 beceri; doluysa hangisinin yerini alacağını seçersin).'
   },
   {
     id: 'sk_rage',
@@ -468,7 +468,7 @@ const CARDS_POOL = [
     skillId: 'rage',
     rarity: 'common',
     icon: SKILL_ICONS.rage,
-    desc: 'ÖĞREN: Kalıcı savaş becerisi kazandırır (en fazla 3 beceri; doluysa en eskisinin yerini alır).'
+    desc: 'ÖĞREN: Kalıcı savaş becerisi kazandırır (en fazla 3 beceri; doluysa hangisinin yerini alacağını seçersin).'
   },
   {
     id: 'sk_meteor',
@@ -477,7 +477,7 @@ const CARDS_POOL = [
     skillId: 'meteor',
     rarity: 'epic',
     icon: SKILL_ICONS.meteor,
-    desc: 'ÖĞREN: Tüm düşmanlara vuran güçlü bir alan becerisi (en fazla 3 beceri; doluysa en eskisinin yerini alır).'
+    desc: 'ÖĞREN: Tüm düşmanlara vuran güçlü bir alan becerisi (en fazla 3 beceri; doluysa hangisinin yerini alacağını seçersin).'
   },
   {
     id: 'sk_smite',
@@ -486,7 +486,7 @@ const CARDS_POOL = [
     skillId: 'smite',
     rarity: 'rare',
     icon: SKILL_ICONS.smite,
-    desc: 'ÖĞREN: Tek hedefe vurur ve kullananı iyileştirir (en fazla 3 beceri; doluysa en eskisinin yerini alır).'
+    desc: 'ÖĞREN: Tek hedefe vurur ve kullananı iyileştirir (en fazla 3 beceri; doluysa hangisinin yerini alacağını seçersin).'
   },
   {
     id: 'sk_ice_lance',
@@ -495,7 +495,7 @@ const CARDS_POOL = [
     skillId: 'ice_lance',
     rarity: 'rare',
     icon: SKILL_ICONS.ice_lance,
-    desc: 'ÖĞREN: Tek hedefi delip yarı yarıya sersemleten buz mızrağı (en fazla 3 beceri; doluysa en eskisinin yerini alır).'
+    desc: 'ÖĞREN: Tek hedefi delip yarı yarıya sersemleten buz mızrağı (en fazla 3 beceri; doluysa hangisinin yerini alacağını seçersin).'
   },
   {
     id: 'sk_drain',
@@ -504,7 +504,7 @@ const CARDS_POOL = [
     skillId: 'drain',
     rarity: 'rare',
     icon: SKILL_ICONS.drain,
-    desc: 'ÖĞREN: Düşmanın canını emip kendini iyileştiren karanlık büyü (en fazla 3 beceri; doluysa en eskisinin yerini alır).'
+    desc: 'ÖĞREN: Düşmanın canını emip kendini iyileştiren karanlık büyü (en fazla 3 beceri; doluysa hangisinin yerini alacağını seçersin).'
   },
   {
     id: 'sk_regrowth',
@@ -513,7 +513,7 @@ const CARDS_POOL = [
     skillId: 'regrowth',
     rarity: 'common',
     icon: SKILL_ICONS.regrowth,
-    desc: 'ÖĞREN: Sık atılabilen küçük takım iyileştirmesi (en fazla 3 beceri; doluysa en eskisinin yerini alır).'
+    desc: 'ÖĞREN: Sık atılabilen küçük takım iyileştirmesi (en fazla 3 beceri; doluysa hangisinin yerini alacağını seçersin).'
   }
 ];
 // ==================== BATTLE SKILLS (Savaş Becerileri) ====================
@@ -647,6 +647,13 @@ const CURSES_POOL = [
     hpLoss: 30,
     goldLoss: 40,
     tempPowerDebuff: -2
+  },
+  {
+    id: 'curse_shackle',
+    name: 'Pranga Laneti!',
+    desc: 'Ayağına büyülü bir pranga kenetlendi! 30 Altın kaybedersin ve bir sonraki zarını tek zarla atarsın.',
+    goldLoss: 30,
+    oneDie: true
   }
 ];
 

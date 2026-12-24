@@ -13,7 +13,7 @@ export const DICE_LOOKS = {
 // id: [event, goal, stars, text]. Three different events are drawn each day.
 export const QUESTS = {
   slay: ['slay', 3, 45, '3 canavar yen'], buy: ['buy', 4, 40, '4 mülk al'], upgrade: ['upgrade', 3, 40, '3 mülk geliştir'], doubles: ['doubles', 2, 40, '2 kez çift zar at'],
-  single: ['single', 4, 30, '4 kez tek zar at'], toll: ['toll', 250, 45, '250G haraç topla'], help: ['help', 2, 45, '2 savaşa destek ol'], sabotage: ['sabotage', 1, 40, '1 kez köstek ol'],
+  lap: ['lap', 2, 40, '2 kez meydandan geç'], toll: ['toll', 250, 45, '250G haraç topla'], help: ['help', 2, 45, '2 savaşa destek ol'], sabotage: ['sabotage', 1, 40, '1 kez köstek ol'],
   finish: ['finish', 2, 50, '2 maç bitir'], champion: ['champion', 1, 70, '1 maç kazan']
 };
 
@@ -110,9 +110,10 @@ export function readEvents(prev, next, id) {
   if (improved) out.push(['upgrade', improved]);
   if (prev.phase === 'PRE_ROLL' && prev.currentPlayerId === id && next.phase !== 'PRE_ROLL' && next.lastDice && prev.round === next.round) {
     const [x, y] = next.lastDice;
-    if (!y) out.push(['single', 1]);
-    else if (x === y) out.push(['doubles', 1]);
+    if (x === y) out.push(['doubles', 1]);
   }
+  const lap = next.lastWorldScaleEvent;
+  if (lap && lap.id !== prev.lastWorldScaleEvent?.id && lap.playerName === b.name) out.push(['lap', 1]);
   if (prev.status === 'playing' && next.status === 'finished') {
     out.push(['finish', 1]);
     if (next.winner?.id === id) out.push(['champion', 1]);

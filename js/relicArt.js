@@ -453,6 +453,11 @@ define('curse_hole',T,'pour','spill',p=>{
   p.oval(T,19,18,12,10);p.band(G,10,7,19,5);p.oval(K,23,23,6,4);p.coin(24,25);p.coin(30,32);p.coin(15,34,3);
 });
 define('curse_weakness',T,'shatter','rust',p=>{p.shield(T,D);p.line(K,3,18,6,24,16,15,19,23,34);p.box(O[2],12,14,3);});
+define('curse_shackle',D,'pull','shackle',p=>{
+  p.oval(S[1],13,14,9,9);p.oval(S[3],12,13,7,7);p.oval(K,13,14,5,5);p.band(S,4,18,18,6);p.box(R[2],11,20,4,3);
+  for(const [x,y] of [[22,24],[27,27]]){p.oval(S[2],x,y,3,3);p.oval(K,x,y,1,1);}
+  p.oval(D,29,31,7,6);p.oval(D[3],28,29,4,3);p.box(W,26,27,2);
+});
 define('ev_smith',O,'smash','forge',p=>{
   p.poly(S,3,18,36,18,33,25,26,26,29,34,10,34,14,26,7,24);p.line(T,4,13,10,32,5);p.band(G,9,5,10,12);p.star(16,18,O[3]);
 });

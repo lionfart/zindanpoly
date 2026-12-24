@@ -945,7 +945,7 @@ const MYSTERY_ENCOUNTERS = [
     color: '#ec4899',
     desc: 'Kukuletalı gizemli bir falcı önüne 3 parlak kader kartı serdi. Hangisini çevireceksin?',
     options: [
-      { id: 'card_sun', label: 'Güneş', effect: '+160G, +20 can, güç cezasını kaldır', style: 'gold' },
+      { id: 'card_sun', label: 'Güneş', effect: '+160G, +20 can, lanetleri kaldır', style: 'gold' },
       { id: 'card_star', label: 'Yıldız', effect: '+2 kart, +30 can', style: 'success' },
       { id: 'card_devil', label: 'Şeytan', effect: '%60 → +1 seviye veya 220G · %40 → 60G ve −20 can', style: 'danger' }
     ]

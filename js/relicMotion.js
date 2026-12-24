@@ -167,6 +167,7 @@ function burst(g,type,pal,t){
     case 'debt':coins(6,d);both(s=>path(c,4,30*s,-16,30*s,23,22*s,15));break;
     case 'spill':for(let i=0;i<8;i++)coin(13+(i-4)*r*10,(t*58+i*11)%45);break;
     case 'rust':stream(18,(x,y,i)=>dot(i%2?c:base,x,-y,6));fork(3,-36,-15,40);break;
+    case 'shackle':both(s=>arc(lite,4,s*(38-14*r),20,10,8));for(let j=-2;j<=2;j++)arc(j%2?white:c,3,j*8,24+3*a-j*j,5,4);flecks(8,2);break;
     case 'forge':flecks(22,3,2);arc(gold,2,0,20,d,7);break;
     case 'guild':coins(9,45);star(0,-35,8);break;
     case 'jewels':around(9,d,(x,y)=>rune(x,y,9),2*t);coins(4,32);break;

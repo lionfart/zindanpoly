@@ -286,6 +286,17 @@ export function createLink() {
       else if (channel) call(event, payload, cb);
       else cb?.({ error: 'Bağlantı yeniden kuruluyor…' });
     },
+    /** Like emit, but the callback always comes, as (error, answer): with an error after `ms` of silence. */
+    timeout(ms) {
+      return {
+        emit(event, payload, cb) {
+          let open = true;
+          const end = (error, res) => { if (!open) return; open = false; clearTimeout(timer); cb?.(error, res); };
+          const timer = setTimeout(() => end(new Error('timeout')), ms);
+          link.emit(event, payload, (res) => end(null, res));
+        }
+      };
+    },
     /** Leaves for good. The host closes the room for everyone; the short wait lets the message out. */
     async leave() {
       leave();

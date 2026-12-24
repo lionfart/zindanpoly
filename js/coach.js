@@ -39,7 +39,7 @@ export function hintFor(state, meId) {
     return c.passedPlayerIds.includes(meId) ? null : ['side', 'Destek pay kazandırır. Köstek savaşçıyı durdurabilir ama düşersen kaybedersin.'];
   }
   if (state.currentPlayerId !== meId) return null;
-  if (state.phase === 'PRE_ROLL') return ['roll', 'İki zar uzağa götürür. Tek zarla yakındaki kareyi hedefle.'];
+  if (state.phase === 'PRE_ROLL') return me.shackled && !me.inJail ? ['shackle', 'Pranga laneti: bu atış tek zar. Can iksiri laneti siler.'] : ['roll', 'Zarları at. Çift gelirse altın kazanırsın.'];
   if (state.phase === 'TILE_CHOICE') return TILE[state.pendingChoice?.type] || null;
   if (state.phase === 'POST_ACTION' && !me.upgradedThisTurn &&
       Object.values(state.boardState).some((s) => s.ownerId === meId && s.level < 5 && me.gold >= (s.metrics?.upgradeCost ?? Infinity))) {

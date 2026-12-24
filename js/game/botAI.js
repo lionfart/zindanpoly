@@ -595,7 +595,7 @@ class BotAI {
       }
 
       // Roll dice
-      const rollRes = engine.rollDice(current.id, pickDice(engine, current));
+      const rollRes = engine.rollDice(current.id);
       broadcastCallback();
 
       const stepsCount = rollRes?.sum || 4;
@@ -746,36 +746,4 @@ class BotAI {
   }
 }
 
-// One die or two? Compare what the reachable tiles are worth to this hero, in gold.
-function tileWorth(engine, p, index) {
-  const tile = BOARD_TILES[index], st = engine.boardState[index];
-  if (tile.type === 'chest') return 170;
-  if (tile.type === 'curse') return -60;
-  if (tile.type === 'trap') return -20;
-  if (tile.subtype === 'gotojail') return -140;
-  if (tile.subtype === 'tavern') return 30 + Math.min(35, p.maxHp - p.hp);
-  if (tile.subtype === 'start') return 60;
-  if (tile.subtype === 'mystery' || engine.mysteryTiles.includes(index)) return 110;
-  if (!st) return 0;
-  const m = engine.getTileMetrics(index);
-  const odds = tile.type === 'dungeon' ? Math.max(0, Math.min(1, 0.5 + (engine.getPlayerCombatBreakdown(p.id).total + 3.5 - m.monsterPower) / 14)) : 0;
-  const win = odds * 260 - (1 - odds) * 110;
-  if (st.ownerId === p.id) return st.level < 5 && p.gold > m.upgradeCost + 60 ? 60 : 10;
-  if (st.ownerId) return tile.type === 'dungeon' ? Math.max(win, -m.toll) : -m.toll;
-  if (tile.type === 'dungeon') return Math.max(win, p.gold > m.price + 50 ? 70 : 0);
-  return p.gold > m.price + 40 ? 120 : 0;
-}
-function pickDice(engine, p) {
-  if (p.inJail) return 2;
-  const n = BOARD_TILES.length;
-  const worth = Array.from({ length: 13 }, (_, d) => tileWorth(engine, p, (p.position + d) % n) + (p.position + d >= n ? 320 : 0));
-  let one = 0, two = 0;
-  for (let a = 1; a <= 6; a++) {
-    one += worth[a] / 6;
-    for (let b = 1; b <= 6; b++) two += worth[a + b] / 36;
-  }
-  // moving on is worth something by itself: every lap brings a level and wages
-  return one > two + 45 ? 1 : 2;
-}
-
-export { BotAI, tileChoiceFallback, pickDice };
+export { BotAI, tileChoiceFallback };

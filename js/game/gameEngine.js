@@ -259,6 +259,7 @@ class GameEngine {
       gearPowerBonus: 0,
       autoEquip: false,
       tempPowerDebuff: 0,
+      shackled: false, // the next throw is a single die
       roundPowerBuff: 0,
       escapeBonus: cls.escapeBonus,
       hand,
@@ -634,14 +635,16 @@ class GameEngine {
     return { ok: true };
   }
 
-  // count: 2 dice, or 1 die for a short, better aimed move. A caged hero always throws two (doubles free them).
-  rollDice(playerId, count = 2) {
+  // Always two dice. Only the shackle curse takes one away, for a single throw. In the cage both are thrown
+  // (doubles free the hero) and the shackle waits for the first throw outside.
+  rollDice(playerId) {
     if (this.status !== 'playing') return { error: 'Oyun aktif değil.' };
     const player = this.getCurrentPlayer();
     if (!player || player.id !== playerId) return { error: 'Sıra sende değil.' };
     if (this.phase !== 'PRE_ROLL') return { error: 'Şu anda zar atılamaz.' };
 
-    const single = count === 1 && !player.inJail;
+    const single = Boolean(player.shackled) && !player.inJail;
+    if (single) player.shackled = false;
     const d1 = Math.floor(Math.random() * 6) + 1;
     const d2 = single ? 0 : Math.floor(Math.random() * 6) + 1;
     const sum = d1 + d2;
@@ -673,7 +676,7 @@ class GameEngine {
       this.adjustGold(player, bonus);
       this.addLog(`🎲 **${player.name}** ÇİFT ${d1} attı: +${bonus}G, ${sum} kare ilerledi!`, 'highlight');
     } else {
-      this.addLog(single ? `🎲 ${player.name} tek zar attı: ${d1} kare ilerledi.` : `🎲 ${player.name} zar attı: ${d1} + ${d2} = ${sum} kare ilerledi.`, 'info');
+      this.addLog(single ? `⛓️ ${player.name} pranga yüzünden tek zar attı: ${d1} kare ilerledi.` : `🎲 ${player.name} zar attı: ${d1} + ${d2} = ${sum} kare ilerledi.`, 'info');
     }
 
     const oldPos = player.position;
@@ -983,7 +986,13 @@ class GameEngine {
       gold = Math.max(curse.minGoldLoss, targetPlayer.gold * curse.percentGoldLoss);
     }
     const hp = curse.hpLoss || (curse.percentGoldLoss ? 15 : 0);
-    return { gold: Math.round(gold * mult), hp: Math.round(hp * mult), power: curse.tempPowerDebuff || 0 };
+    return { gold: Math.round(gold * mult), hp: Math.round(hp * mult), power: curse.tempPowerDebuff || 0, shackle: Boolean(curse.oneDie) };
+  }
+
+  _cursed(p) { return p.tempPowerDebuff < 0 || Boolean(p.shackled); }
+  _liftCurses(p) {
+    if (p.tempPowerDebuff < 0) p.tempPowerDebuff = 0;
+    p.shackled = false;
   }
 
   applyCurseToPlayer(targetPlayer, curse) {
@@ -991,12 +1000,13 @@ class GameEngine {
     if (targetPlayer.heroClass === 'paladin') {
       this.addLog(`🛡️ ${targetPlayer.name} (Paladin) Kutsal Kalkanı sayesinde "${curse.name}" lanetinin yarısını savuşturdu!`, 'info');
     }
-    const {gold,hp,power} = this.curseCost(targetPlayer,curse);
+    const {gold,hp,power,shackle} = this.curseCost(targetPlayer,curse);
     this.adjustGold(targetPlayer,-gold);
     this.treasurePoolGold += gold;
     if (hp) this.damagePlayer(targetPlayer,hp,curse.name);
     if (power) targetPlayer.tempPowerDebuff = power;
-    const loss = [`-${gold}G`,hp && `-${hp} can`,power && `${power} güç`].filter(Boolean).join(' · ');
+    if (shackle) targetPlayer.shackled = true;
+    const loss = [`-${gold}G`,hp && `-${hp} can`,power && `${power} güç`,shackle && 'sonraki atış tek zar'].filter(Boolean).join(' · ');
     this.addLog(`🔮 ${targetPlayer.name} · ${curse.name} · ${loss}`, 'danger');
   }
 
@@ -1063,7 +1073,7 @@ class GameEngine {
         outcomeText = `${player.name} Taklitçi Sandığı yemle kandırdı (+85 Altın & 1 Hazine Kartı)!`;
       } else if (action === 'card_sun') {
         this.adjustGold(player, 160);
-        player.tempPowerDebuff = 0;
+        this._liftCurses(player);
         player.hp = Math.min(player.maxHp, player.hp + 20);
         outcomeText = `☀️ Güneş Kartı: ${player.name} +160 Altın kazandı ve tüm lanetlerden arındı!`;
       } else if (action === 'card_star') {
@@ -1350,7 +1360,7 @@ class GameEngine {
       this.adjustGold(player, -30);
       player.skillUsedThisTurn = true;
       player.hp = Math.min(player.maxHp, player.hp + 40);
-      if (player.tempPowerDebuff < 0) player.tempPowerDebuff = 0;
+      this._liftCurses(player);
       if (inCombat) {
         this.activeCombat.heroCardBuffs += 3;
         this.activeCombat.interventions.push({
@@ -1405,7 +1415,7 @@ class GameEngine {
         this.activeCombat.interventions.push({ playerName: player.name, type: 'buff', text: `${player.name} bir yaban kurdu çağırdı!` });
         this.addLog(`🐺 SINIF YETENEĞİ (Yaban Çağrısı): **${player.name}** ormandan bir **Yaban Kurdu** çağırdı ve +20 Can yeniledi!`, 'highlight');
       } else {
-        if (player.tempPowerDebuff < 0) player.tempPowerDebuff = 0;
+        this._liftCurses(player);
         player.hp = Math.min(player.maxHp, player.hp + 20);
         this.addLog(`🌿 SINIF YETENEĞİ (Doğanın Şifası): **${player.name}** +40 Can yeniledi ve lanetlerden arındı!`, 'highlight');
       }
@@ -2543,13 +2553,18 @@ class GameEngine {
     return { ok: true, sequence: player.skillSequence };
   }
 
-  // Keeps the sequence valid after learning/forgetting a skill: a new skill takes the first basic slot.
-  _refreshSequenceAfterLearning(player, learnedId) {
-    let seq = this._sanitizeSequence(player, player.skillSequence || this.defaultSkillSequence(player));
-    if (learnedId && !seq.includes(learnedId)) {
-      const slot = seq.indexOf('attack');
-      if (slot >= 0) seq[slot] = learnedId;
-    }
+  // Keeps the sequence valid after learning/forgetting a skill: a new skill takes the step it was dropped on,
+  // otherwise the first plain attack. A skill pushed off its step moves to a plain attack, so none gets lost.
+  _refreshSequenceAfterLearning(player, learnedId, step = null) {
+    const seq = this._sanitizeSequence(player, player.skillSequence || this.defaultSkillSequence(player));
+    const settle = (id) => {
+      const free = seq.indexOf('attack');
+      if (id && !seq.includes(id) && free >= 0) seq[free] = id;
+    };
+    if (Number.isInteger(step) && step >= 0 && step < SEQ_LEN) {
+      const [pushed] = seq.splice(step, 1, learnedId);
+      settle(pushed);
+    } else settle(learnedId);
     player.skillSequence = seq;
   }
 
@@ -3531,7 +3546,8 @@ class GameEngine {
     return {ok:true, count:gear.length};
   }
 
-  useHandCard(playerId, cardUid, replaceSkillId = null) {
+  // step: the place in the battle sequence a skill card was dropped on (0-3), if any
+  useHandCard(playerId, cardUid, replaceSkillId = null, step = null) {
     if (this.status !== 'playing') return { error: 'Oyun aktif değil.' };
     const player = this.getPlayerById(playerId);
     if (!player) return { error: 'Oyuncu bulunamadı.' };
@@ -3565,6 +3581,7 @@ class GameEngine {
       this.cueRelic(player, card.id);
       if (known) {
         player.gearPowerBonus += 1;
+        if (step !== null) this._refreshSequenceAfterLearning(player, def.id, step);
         this.addLog(`📖 USTALIK: **${player.name}** zaten bildiği "${def.name}" becerisinde ustalaştı! (+1 Kalıcı Savaş Gücü)`, 'success');
         return { ok: true };
       }
@@ -3572,11 +3589,11 @@ class GameEngine {
       if (full) {
         const [old] = player.skills.splice(slot, 1);
         replaced = ` ("${old.name}" yerine)`;
-        // A replacement keeps the same position(s) in a custom rotation.
-        player.skillSequence = player.skillSequence?.map(id=>id === old.id ? def.id : id);
+        // A replacement keeps the same position(s) in a custom rotation, unless it was dropped on a step.
+        player.skillSequence = player.skillSequence?.map(id=>id === old.id ? (step === null ? def.id : 'attack') : id);
       }
       player.skills.push({ ...def });
-      this._refreshSequenceAfterLearning(player, def.id);
+      this._refreshSequenceAfterLearning(player, def.id, step);
       this.addLog(`📖 BECERİ ÖĞRENİLDİ: **${player.name}** ${def.icon} "${def.name}" becerisini öğrendi!${replaced}`, 'highlight');
       return { ok: true };
     }
@@ -3598,8 +3615,8 @@ class GameEngine {
     }
 
     if (card.category === 'utility') {
-      if (card.healHp && player.hp >= player.maxHp && !(player.tempPowerDebuff < 0)) {
-        return {error:'Canın dolu ve üzerinde güç laneti yok.'};
+      if (card.healHp && player.hp >= player.maxHp && !this._cursed(player)) {
+        return {error:'Canın dolu ve üzerinde lanet yok.'};
       }
       if (card.stealGold && !card.healHp && !card.freeJail && !card.levelUp) {
         const hasVictim = this.players.some((p) => p.id !== player.id && p.gold > 0);
@@ -3614,7 +3631,7 @@ class GameEngine {
       const hpBefore = player.hp;
       if (card.healHp) {
         player.hp = Math.min(player.maxHp, player.hp + card.healHp);
-        player.tempPowerDebuff = 0;
+        this._liftCurses(player);
         this.addLog(`💖 **${player.name}** "${card.name}" içti! +${player.hp - hpBefore} Can yeniledi ve lanetlerden arındı.`, 'success');
       } else if (card.freeJail) {
         if (player.inJail) {

@@ -21,6 +21,8 @@ export function combatCardFacts(card, player) {
   };
 }
 
+const cursed = (p) => p.tempPowerDebuff < 0 || Boolean(p.shackled);
+
 // The server still decides the outcome. Display current costs and limits before a tap.
 export function cardLock(card, player, state) {
   const c = state.activeCombat;
@@ -41,7 +43,7 @@ export function cardLock(card, player, state) {
   }
   if (c) return 'Savaş sürerken kullanılamaz';
   if (state.currentPlayerId !== id) return 'Sıranı bekle';
-  if (card.category === 'utility' && card.healHp && player.hp >= player.maxHp && !(player.tempPowerDebuff < 0)) return 'Canın dolu';
+  if (card.category === 'utility' && card.healHp && player.hp >= player.maxHp && !cursed(player)) return 'Canın dolu';
   if (card.stealGold && !state.players.some(p => p.id !== id && p.gold > 0)) return 'Rakiplerde altın yok';
   return '';
 }
@@ -82,10 +84,10 @@ export function cardFacts(card, player, state) {
   }
   if (card.healHp) {
     const gain = healing(card.healHp);
-    return { short: [gain && '+' + gain + ' can', player.tempPowerDebuff < 0 && 'Laneti siler'].filter(Boolean).join(' · ') || 'Can yeniler',
-      desc: gain || player.tempPowerDebuff < 0
-        ? `En fazla ${card.healHp} can yeniler ve üzerindeki güç lanetini siler.`
-        : 'Yaralandığında veya güç laneti aldığında kullanabilirsin.' };
+    return { short: [gain && '+' + gain + ' can', cursed(player) && 'Laneti siler'].filter(Boolean).join(' · ') || 'Can yeniler',
+      desc: gain || cursed(player)
+        ? `En fazla ${card.healHp} can yeniler ve üzerindeki lanetleri siler.`
+        : 'Yaralandığında veya lanetlendiğinde kullanabilirsin.' };
   }
   if (card.freeJail) return player.inJail ? {short:'Hapisten çık'} : goldAndHeal(80,40);
   if (card.jackpotRaid) return { short: `+${75 + Math.round(state.treasurePoolGold / 2)} altın · +1 kart` };
@@ -133,7 +135,7 @@ export function turnSkillFacts(player, players) {
     case 'ranger': return paid(25,'+85G' + (heal(15) ? ` · +${heal(15)} can` : ''));
     case 'paladin':
     case 'druid': {
-      const gains = [heal(40) && `+${heal(40)} can`,player.tempPowerDebuff<0 && 'Laneti sil'].filter(Boolean);
+      const gains = [heal(40) && `+${heal(40)} can`,cursed(player) && 'Laneti sil'].filter(Boolean);
       return gains.length ? paid(30,gains.join(' · ')) : {effect:'',lock:'Canın dolu'};
     }
     case 'bard': {

@@ -1403,6 +1403,7 @@ function renderPlayersHUD() {
             <span class="pawn-number" style="--pawn:${p.color}">${idx+1}</span>
             <img src="${spriteSrc(p.sprite, 56, 'head')}" class="pixel-art" alt="${escapeHtml(p.name)}" />
             <span class="hero-mini-lvl">SV.${p.level}</span>
+            ${p.shackled ? `<span class="hero-mini-curse"${tipAttr('Pranga laneti: sonraki atışı tek zar')}>⛓️</span>` : ''}
           </div>
           ${p.level < (STATE.winLevel || 8) - 1 ? `<span class="grit"${tipAttr('Azim ' + (p.grit || 0) + '/3 · Seviyesiz geçen her turda bir çentik dolar, üçü dolunca +1 seviye')}>${[0, 1, 2].map((i) => `<i class="${i < (p.grit || 0) ? 'on' : ''}"></i>`).join('')}</span>` : ''}
           <div class="hero-mini-info">
@@ -1537,7 +1538,7 @@ function renderHeroPopupContent(playerId) {
         </div>
         <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">
           ${escapeHtml(p.className)} · <strong style="color:var(--accent-gold);">💰 ${p.gold} Altın</strong>
-          ${p.inJail ? ' · <span style="color:#ef4444;">🔒 Hapiste</span>' : ''}
+          ${p.inJail ? ' · <span style="color:#ef4444;">🔒 Hapiste</span>' : ''}${p.shackled ? ' · <span style="color:#7dd3fc;">⛓️ Tek zar</span>' : ''}
         </div>
       </div>
     </div>
@@ -1883,8 +1884,7 @@ function buildCenterArenaHTML() {
   if (STATE.phase === 'PRE_ROLL') {
     actionBox = isMyTurn
       ? `<div class="dock-bar solo roll-bar">
-          ${rollButton(2)}
-          ${currentTurnPlayer.inJail ? '' : rollButton(1)}
+          ${rollButton(throwsOne(currentTurnPlayer))}
           ${currentTurnPlayer.inJail ? actBtn('btn-red', '🔓', '60G', 'triggerPayBail()', { tipText: 'Kefalet öde ve hapisten çık' }) : ''}
           ${skillBtnHTML}
         </div>`
@@ -1907,11 +1907,11 @@ function buildCenterArenaHTML() {
 
 const PIPS = { 1: [4], 5: [0, 2, 4, 6, 8], 3: [0, 4, 8] };
 const dieSVG = (n) => `<svg class="die-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="4"/>${PIPS[n].map((i) => `<circle cx="${6 + (i % 3) * 6}" cy="${6 + Math.floor(i / 3) * 6}" r="2.1"/>`).join('')}</svg>`;
-// Two dice: far and double-able. One die: short and precise. Holding or hovering shows the reach on the map.
-function rollButton(count) {
-  const two = count === 2;
-  return `<button class="pixel-btn act-btn roll-btn ${two ? 'btn-green dock-primary' : 'btn-teal'}" data-dice="${count}"${tipAttr(two ? 'İki zar at. Çift gelirse altın kazanırsın. (Boşluk)' : 'Tek zar at, yakındaki kareleri hedefle. (1 tuşu)')} onclick="triggerRollDice(${count})">
-    <span class="roll-dice">${dieSVG(5)}${two ? dieSVG(3) : ''}</span><span class="act-lbl">${two ? 'ZAR AT' : 'TEK ZAR'}<small>${two ? '2–12' : '1–6'}</small></span></button>`;
+const throwsOne = (p) => Boolean(p?.shackled && !p.inJail);
+// Two dice, or a single one while the shackle curse holds. Holding or hovering shows the reach on the map.
+function rollButton(shackled) {
+  return `<button class="pixel-btn act-btn roll-btn dock-primary ${shackled ? 'btn-teal' : 'btn-green'}"${tipAttr(shackled ? 'Pranga laneti: bu atış tek zar, çift gelmez. (Boşluk)' : 'Zarları at. Çift gelirse altın kazanırsın. (Boşluk)')} onclick="triggerRollDice()">
+    <span class="roll-dice">${dieSVG(5)}${shackled ? '' : dieSVG(3)}</span><span class="act-lbl">ZAR AT<small>${shackled ? '⛓️ 1–6' : '2–12'}</small></span></button>`;
 }
 
 function propertyDecision(choice, me) {
@@ -2057,8 +2057,8 @@ function buildTileChoiceHTML(choice, isMyTurn, currentPlayer) {
 
   if (choice.type === 'curse_altar') {
     const rivals = STATE.players.filter((p) => p.id !== currentPlayer.id);
-    const {gold,hp,power}=choice.cost;
-    const loss=[`−${gold}G`,hp && `−${hp} can`,power && `${power} güç`].filter(Boolean).join(' · ');
+    const {gold,hp,power,shackle}=choice.cost;
+    const loss=[`−${gold}G`,hp && `−${hp} can`,power && `${power} güç`,shackle && 'sonraki atış ⛓️ tek zar'].filter(Boolean).join(' · ');
     return card(
       `${escapeHtml(choice.curse?.name || tile.name)}`,
       `<span class="choice-note">Kabul edersen ${loss}</span><span class="choice-note">Veya ${choice.redirectCost}G ödeyip rakibe yolla</span>`,
@@ -2407,31 +2407,26 @@ document.addEventListener('keydown', (e) => {
 {
   const hint = (e) => {
     const b = e.target?.closest?.('.roll-btn');
-    if (visualEngine) visualEngine.diceHint = b ? Number(b.dataset.dice) : 0;
+    if (visualEngine) visualEngine.diceHint = Boolean(b);
   };
   document.addEventListener('pointerover', hint);
   document.addEventListener('pointerdown', hint);
-  for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, (e) => { if (e.pointerType !== 'mouse' && visualEngine) visualEngine.diceHint = 0; });
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== '1' || e.repeat || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-    const b = document.querySelector('.roll-btn[data-dice="1"]');
-    if (b && STATE?.phase === 'PRE_ROLL') b.click();
-  });
+  for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, (e) => { if (e.pointerType !== 'mouse' && visualEngine) visualEngine.diceHint = false; });
 }
 
 // ==================== ACTION TRIGGERS ====================
 
 // The dice start tumbling at once and keep tumbling until the server's faces arrive (no double throw)
-window.triggerRollDice = function (count = 2) {
+window.triggerRollDice = function () {
   if (visualEngine?.travelling || STATE?.phase!=='PRE_ROLL') return;
   window.retroAudio.playDiceRoll();
   if (visualEngine) {
-    visualEngine.diceHint = 0;
-    visualEngine.triggerDiceRollAnim({ local: true, single: count === 1, from: visualEngine.diceThrowFrom });
+    visualEngine.diceHint = false;
+    visualEngine.triggerDiceRollAnim({ local: true, single: throwsOne(STATE.players[STATE.turnIndex]), from: visualEngine.diceThrowFrom });
     visualEngine.diceThrowFrom = null;
   }
   renderBoard();
-  socket.emit('roll_dice', { dice: count, actorId: getEffectiveActorId() }, (res) => {
+  socket.emit('roll_dice', { actorId: getEffectiveActorId() }, (res) => {
     if (res && res.error && visualEngine) visualEngine.dice3D.awaiting = false;
     errToast(res);
   });
@@ -2748,53 +2743,72 @@ function seqCombo(a, b) {
   if (a === 'rage' && SEQ_DAMAGE.includes(b) && b !== 'rage') return '🩸⚔️ Kan Çılgınlığı: hasar ×1.25';
   return null;
 }
-let SEQ_SELECTED = null;
+// Placing a move works in either order: step first, then move, or move first, then step.
+let SEQ_SELECTED = null; // the step waiting for a move
+let SEQ_PICKED = null; // the move waiting for a step
 
 function skillSequenceEditorHTML(me) {
   if (!me) return '';
   const known = me.skills || [];
   const seq = me.skillSequence || ['attack','attack','attack','attack'];
   const choices = [...known, SEQ_BASICS.defend, SEQ_BASICS.attack];
-  const editing = SEQ_SELECTED !== null;
   const slots = seq.map((id,i) => {
     const d = choices.find(sk=>sk.id===id) || SEQ_BASICS.attack;
     const combo = i && seqCombo(seq[i-1],id);
     return `${i ? `<span class="seq-link${combo ? ' on' : ''}"${tipAttr(combo)}>${combo ? '✦' : '›'}</span>` : ''}
-      <button class="seq-slot" data-i="${i}" aria-pressed="${i===SEQ_SELECTED}" onclick="seqTapSlot(${i})"${tipAttr(stripTags(d.desc))}>
+      <button class="seq-slot${SEQ_PICKED ? ' drop-ok' : ''}" data-i="${i}" aria-pressed="${i===SEQ_SELECTED}" onclick="seqTapSlot(${i})"${tipAttr(stripTags(d.desc))}>
       <span class="seq-n">${i+1}</span>${skillImage(d)}<span class="move-name">${escapeHtml(d.name)}</span></button>`;
   }).join('');
-  const options = editing ? choices.map(sk=>`<button class="tray-skill" data-skill="${sk.id}" onclick="seqTapSkill('${sk.id}')"
-    ${tipAttr(stripTags(sk.desc))}><span>${skillImage(sk)}</span>${escapeHtml(sk.name)}</button>`).join('') : '';
+  const options = choices.map(sk=>`<button class="tray-skill" data-skill="${sk.id}" aria-pressed="${sk.id===SEQ_PICKED}" onclick="seqTapSkill('${sk.id}')"
+    ${tipAttr(stripTags(sk.desc))}><span>${skillImage(sk)}</span><span class="move-name">${escapeHtml(sk.name)}</span></button>`).join('');
+  const title = SEQ_SELECTED !== null ? `${SEQ_SELECTED+1}. hamleyi seç` : SEQ_PICKED ? 'Yerini seç' : 'Savaş sırası';
   return `<section class="rotation">
     <div class="pack-tools">
-      <strong>${editing ? `${SEQ_SELECTED+1}. hamleyi seç` : 'Otomatik savaş'}</strong>
+      <strong>${title}</strong>
       <button class="pack-link" data-auto-seq data-tip="Öğrendiğin becerileri uyumlu hamleler art arda gelecek şekilde dizer.">Otomatik diz</button>
-      ${editing ? '<button class="pack-link" data-close-seq>Bitti</button>' : ''}
     </div>
     <div class="seq-slots">${slots}</div>
-    ${editing ? `<div class="move-choices">${options}</div>` : '<small>Bir hamleyi değiştirmek için üzerine dokun.</small>'}
+    <div class="move-choices">${options}</div>
+    <small>Hamleyi sıraya sürükle ya da dokun.</small>
   </section>`;
 }
 
+// The row shows the change at once; a refusal puts the old order back.
 function saveSkillSequence(seq) {
   const actorId = getEffectiveActorId();
-  socket.emit('set_skill_sequence', { sequence:seq, actorId }, errToast);
+  const me = STATE?.players.find(p=>p.id === actorId);
+  if (!me) return;
+  const before = me.skillSequence;
+  me.skillSequence = seq;
+  SEQ_SELECTED = SEQ_PICKED = null;
+  window.retroAudio.playSupport();
+  renderHandCards();
+  socket.emit('set_skill_sequence', { sequence:seq, actorId }, (res) => {
+    if (!res?.error) return;
+    errToast(res);
+    const now = STATE?.players.find(p=>p.id === actorId);
+    if (now?.skillSequence === seq) { now.skillSequence = before; renderHandCards(); }
+  });
+}
+function placeMove(i, id) {
+  const me = STATE?.players.find(p=>p.id === getEffectiveActorId());
+  if (!me) return;
+  const seq = [...me.skillSequence];
+  seq[i] = id;
+  saveSkillSequence(seq);
 }
 
 window.seqTapSlot = function (i) {
+  if (SEQ_PICKED) return placeMove(i, SEQ_PICKED);
   SEQ_SELECTED = SEQ_SELECTED === i ? null : i;
   window.retroAudio.playStep();
   renderHandCards();
 };
 
 window.seqTapSkill = function (id) {
-  const me = STATE?.players.find(p=>p.id === getEffectiveActorId());
-  if (!me || SEQ_SELECTED === null) return;
-  const seq = [...me.skillSequence];
-  seq[SEQ_SELECTED] = id;
-  SEQ_SELECTED = null;
-  window.retroAudio.playSupport();
-  saveSkillSequence(seq);
+  if (SEQ_SELECTED !== null) return placeMove(SEQ_SELECTED, id);
+  SEQ_PICKED = SEQ_PICKED === id ? null : id;
+  window.retroAudio.playStep();
   renderHandCards();
 };
 
@@ -2808,8 +2822,8 @@ function setTrayTab(tab) {
     AUTO_END.cancelledKey = AUTO_END.key;
     clearAutoEnd();
   }
-  if (tab !== 'skill' && SEQ_SELECTED !== null) {
-    SEQ_SELECTED = null;
+  if (tab !== 'skill' && (SEQ_SELECTED !== null || SEQ_PICKED)) {
+    SEQ_SELECTED = SEQ_PICKED = null;
     renderHandCards.markup = null;
   }
   if (tab !== 'cards' && packFilter) {
@@ -2937,7 +2951,7 @@ function packPane(tab,cards,me,seen) {
     return tools + (cards.length ? packCards(cards,me,seen) : worn ? '' : empty('Ekipman kazandığında burada göreceksin.')) + worn;
   }
   if (tab === 'skill') {
-    const hand = cards.length && SEQ_SELECTED === null ? packCards(cards,me,seen) : '';
+    const hand = cards.length ? packCards(cards,me,seen) : '';
     return hand + skillSequenceEditorHTML(me);
   }
   const now = cards.filter(c=>c.category==='utility');
@@ -2983,15 +2997,14 @@ handCardsContainer.addEventListener('click', event=>{
     if (row) row.scrollLeft = 0;
   }
   else if (btn.hasAttribute('data-auto-seq')) {
-    SEQ_SELECTED = null;
+    SEQ_SELECTED = SEQ_PICKED = null;
     socket.timeout(5000).emit('auto_skill_sequence',{actorId},(error,res)=>{
       if (error) return showToast('Sıralama sonucu alınamadı.');
       if (res?.error) return errToast(res);
       window.retroAudio.playSupport();
       showToast('Savaş sıran hazır.', 'info');
     });
-  } else if (btn.hasAttribute('data-close-seq')) SEQ_SELECTED = null;
-  else return;
+  } else return;
   renderHandCards();
 });
 
@@ -3012,7 +3025,7 @@ function renderHandCards() {
   const sameOwner = renderHandCards.ownerKey === ownerKey;
   if (!sameOwner) {
     if (cardTray.dataset.open) setTrayTab('');
-    SEQ_SELECTED = null;
+    SEQ_SELECTED = SEQ_PICKED = null;
     packFilter = '';
     cardTray.querySelectorAll('.has-new').forEach(tab=>tab.classList.remove('has-new'));
   }
@@ -3075,7 +3088,7 @@ function cardFaceHTML(card, { cls = '', style = '', rarLabel = '', catName = '',
 
 // Always check the current actor and hand after a delayed tap or drag.
 const pendingCards = new Set();
-window.playCardFromHand = function (cardUid, ghost, replaceSkillId = null) {
+window.playCardFromHand = function (cardUid, ghost, replaceSkillId = null, step = null) {
   ghost?.remove?.();
   const actorId = getEffectiveActorId();
   const player = STATE?.players.find(p=>p.id===actorId);
@@ -3085,11 +3098,11 @@ window.playCardFromHand = function (cardUid, ghost, replaceSkillId = null) {
   if (reason) return showToast(reason);
   if (needsSkillSwap(card,player) && !replaceSkillId) {
     const face = handCardsContainer.querySelector(`.hcard[data-uid="${CSS.escape(cardUid)}"]`);
-    if (face) openCardInspect(face);
+    if (face) openCardInspect(face, step);
     return;
   }
   pendingCards.add(cardUid);
-  socket.timeout(5000).emit(replaceSkillId ? 'replace_skill' : 'use_card', { cardUid, actorId, replaceSkillId }, (error,res) => {
+  socket.timeout(5000).emit(replaceSkillId ? 'replace_skill' : 'use_card', { cardUid, actorId, replaceSkillId, step }, (error,res) => {
     pendingCards.delete(cardUid);
     if (error) return showToast('Kartın sonucu henüz gelmedi. Bağlantıyı kontrol et.');
     if (res?.error) return errToast(res);
@@ -3149,7 +3162,7 @@ function replayCardArt(container,id) {
   requestAnimationFrame(frame);
 }
 
-function openCardInspect(source) {
+function openCardInspect(source, step = null) {
   const me = STATE?.players.find(p=>p.id===getEffectiveActorId());
   if (!me) return;
   const gearId = source.dataset.gear;
@@ -3208,8 +3221,7 @@ function openCardInspect(source) {
     const replacement = e.target.closest('[data-replace]');
     if (replacement || e.target.closest('.ci-play')) {
       closeCardInspect();
-      window.playCardFromHand(card.uid, null, replacement?.dataset.replace);
-
+      window.playCardFromHand(card.uid, null, replacement?.dataset.replace, step);
     } else if (e.target===view || e.target.closest('.ci-close')) closeCardInspect();
   });
   view.addEventListener('close',()=>view.remove(),{once:true});
@@ -3219,7 +3231,7 @@ function openCardInspect(source) {
   window.retroAudio.playStep();
 }
 
-// ---- drag & drop: hand cards up onto the board to play them; skills onto sequence slots; slots onto slots ----
+// ---- drag & drop: hand cards up onto the board to play them; skill cards and moves onto the battle steps; steps onto steps ----
 const CARD_DRAG = { st: null, repaint: false, swallowClickUntil: 0 };
 (function setupCardDrag() {
   const SRC = '#hand-cards-container .hcard[data-uid], button.tray-skill[data-skill], button.seq-slot[data-i]';
@@ -3235,9 +3247,16 @@ const CARD_DRAG = { st: null, repaint: false, swallowClickUntil: 0 };
     zone.innerHTML = `<span class="dz-label">${st.lock ? `🔒 ${escapeHtml(st.lock)}` : `⬆ Bırak: ${escapeHtml(st.act || 'Oyna')}`}</span>`;
     document.body.appendChild(zone);
   };
+  // The nearest step within a fingertip's reach: the finger itself hides the small button.
   const slotUnder = (x, y) => {
-    const el = document.elementFromPoint(x, y);
-    return el && el.closest ? el.closest('button.seq-slot[data-i]') : null;
+    let best = null, nearest = 16;
+    for (const b of document.querySelectorAll('#hand-cards-container button.seq-slot[data-i]')) {
+      const r = b.getBoundingClientRect();
+      if (!r.width) continue;
+      const far = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      if (far < nearest) { nearest = far; best = b; }
+    }
+    return best;
   };
   const begin = (st, e) => {
     const r = st.src.getBoundingClientRect();
@@ -3250,7 +3269,21 @@ const CARD_DRAG = { st: null, repaint: false, swallowClickUntil: 0 };
     g.style.top = `${r.top}px`;
     g.style.width = `${r.width}px`;
     g.style.height = `${r.height}px`;
-    document.body.appendChild(g);
+    g.style.transformOrigin = `${e.clientX - r.left}px ${e.clientY - r.top}px`;
+    document.body.classList.add('card-dragging');
+    // rebuild the surroundings as empty shells, so the copy looks exactly like the original
+    let host = g;
+    for (let up = st.src.parentElement; up && !up.classList.contains('tray-panes'); up = up.parentElement) {
+      const shell = up.cloneNode(false);
+      shell.append(host);
+      host = shell;
+    }
+    const layer = document.createElement('div');
+    layer.className = 'drag-host';
+    layer.setAttribute('aria-hidden', 'true');
+    layer.append(host);
+    document.body.appendChild(layer);
+    g.remove = () => layer.remove();
     st.ghost = g;
     st.rect = r;
     st.offX = e.clientX - r.left;
@@ -3259,13 +3292,18 @@ const CARD_DRAG = { st: null, repaint: false, swallowClickUntil: 0 };
     st.lastX = e.clientX;
     st.tilt = 0;
     st.src.classList.add('drag-src');
+    if (SEQ_SELECTED !== null || SEQ_PICKED) { // the drag takes over from a half-made tap choice
+      SEQ_SELECTED = SEQ_PICKED = null;
+      CARD_DRAG.repaint = true;
+    }
     if (st.kind === 'card') showZone(st);
-    else document.querySelectorAll('button.seq-slot[data-i]').forEach((b) => b.classList.add('drop-ok'));
+    if (st.steps) document.querySelectorAll('#hand-cards-container button.seq-slot[data-i]').forEach((b) => b.classList.add('drop-ok'));
     buzz(10);
     window.retroAudio.playStep();
   };
   const finish = (st) => {
     CARD_DRAG.st = null;
+    document.body.classList.remove('card-dragging');
     if (zone) {
       zone.remove();
       zone = null;
@@ -3287,8 +3325,22 @@ const CARD_DRAG = { st: null, repaint: false, swallowClickUntil: 0 };
     setTimeout(() => g.remove(), 260);
   };
 
+  // A drag whose release never reached the page (window switched, call came in) must not freeze the hand.
+  const abandon = () => {
+    const st = CARD_DRAG.st;
+    if (!st) return;
+    st.ghost?.remove();
+    finish(st);
+  };
+  window.addEventListener('blur', abandon);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) abandon(); });
+
   document.addEventListener('pointerdown', (e) => {
-    if (e.button > 0 || CARD_DRAG.st) return;
+    if (e.button > 0) return;
+    if (CARD_DRAG.st) {
+      if (!e.isPrimary) return; // a second finger while dragging
+      abandon();
+    }
     CARD_DRAG.swallowClickUntil = 0;
     const src = e.target.closest && e.target.closest(SRC);
     if (!src || src.disabled || src.closest('#card-inspect')) return;
@@ -3296,6 +3348,8 @@ const CARD_DRAG = { st: null, repaint: false, swallowClickUntil: 0 };
     CARD_DRAG.st = {
       src, kind, owner:getEffectiveActorId(), id: e.pointerId, x0: e.clientX, y0: e.clientY, touch: e.pointerType === 'touch', started: false,
       uid: src.dataset.uid, act: src.dataset.act, lock: kind === 'card' ? src.dataset.lock : '',
+      free: src.closest('.tray-cards')?.matches(':not(:has(.pack-entry:nth-child(4)))') && innerWidth >= 360,
+      steps: kind !== 'card' || (src.dataset.cat === 'skill' && !src.dataset.lock),
       skill: src.dataset.skill, slot: src.dataset.i !== undefined ? Number(src.dataset.i) : null
     };
   });
@@ -3306,8 +3360,9 @@ const CARD_DRAG = { st: null, repaint: false, swallowClickUntil: 0 };
     const dy = e.clientY - st.y0;
     if (!st.started) {
       const far = Math.hypot(dx, dy) > 9;
-      // touch on a hand card: a sideways swipe scrolls the tray, an upward pull picks the card up
-      const wants = st.kind === 'card' && st.touch ? far && dy < 0 && Math.abs(dy) > Math.abs(dx) * 0.8 : far;
+      // touch on a hand card: a sideways swipe scrolls the tray, an upward pull picks the card up;
+      // a skill card may also be pulled down onto the battle steps. Nothing to scroll: every direction picks up.
+      const wants = st.kind === 'card' && st.touch && !st.free ? far && (dy < 0 || st.steps) && Math.abs(dy) > Math.abs(dx) * 0.8 : far;
       if (!wants) return;
       begin(st, e);
     }
@@ -3318,15 +3373,17 @@ const CARD_DRAG = { st: null, repaint: false, swallowClickUntil: 0 };
     st.tilt = Math.max(-18, Math.min(18, st.tilt * 0.7 + vx * 1.4));
     g.style.left = `${e.clientX - st.offX}px`;
     g.style.top = `${e.clientY - st.offY}px`;
-    const lift = st.kind === 'card' ? 1.12 : 1.2;
+    // over the tray a skill card shrinks under the finger, so the steps stay in sight
+    const lift = st.kind !== 'card' ? 1.2 : st.steps && e.clientY > trayTop() ? 0.5 : 1.12;
     g.style.transform = `rotate(${st.tilt}deg) scale(${lift})`;
     if (st.kind === 'card') {
       const hot = e.clientY < trayTop() - 6;
       if (zone) zone.classList.toggle('hot', hot);
       st.hot = hot;
-    } else {
-      document.querySelectorAll('.drop-hot').forEach((b) => b.classList.remove('drop-hot'));
+    }
+    if (st.steps) {
       const slot = slotUnder(e.clientX, e.clientY);
+      document.querySelectorAll('.drop-hot').forEach((b) => b !== slot && b.classList.remove('drop-hot'));
       if (slot) slot.classList.add('drop-hot');
     }
   }, { passive: false });
@@ -3347,9 +3404,10 @@ const CARD_DRAG = { st: null, repaint: false, swallowClickUntil: 0 };
     CARD_DRAG.swallowClickUntil = Date.now() + 350;
     if (st.owner !== getEffectiveActorId()) cancelled = true;
     if (st.kind === 'card') {
-      if (!cancelled && st.hot && !st.lock) {
+      const step = cancelled || !st.steps ? null : slotUnder(e.clientX, e.clientY);
+      if (!cancelled && (st.hot || step) && !st.lock) {
         finish(st);
-        window.playCardFromHand(st.uid, st.ghost);
+        window.playCardFromHand(st.uid, st.ghost, null, step ? Number(step.dataset.i) : null);
         return;
       }
       if (!cancelled && st.hot && st.lock) {
@@ -3377,16 +3435,15 @@ const CARD_DRAG = { st: null, repaint: false, swallowClickUntil: 0 };
     } else if (!cancelled && st.kind === 'slot') {
       const row = st.src.closest('.seq-slots');
       const rr = row ? row.getBoundingClientRect() : null;
-      if (rr && (e.clientY < rr.top - 30 || e.clientY > rr.bottom + 30 || e.clientX < rr.left - 30 || e.clientX > rr.right + 30)) {
-        seq[st.slot] = 'attack'; // dragged out of the row: back to a plain attack
+      const home = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.move-choices');
+      if (rr && (home || e.clientY < rr.top - 30 || e.clientY > rr.bottom + 30 || e.clientX < rr.left - 30 || e.clientX > rr.right + 30)) {
+        seq[st.slot] = 'attack'; // dragged out of the row or back to the moves: a plain attack again
         changed = true;
       }
     }
     if (changed) {
       st.ghost.remove();
       finish(st);
-      SEQ_SELECTED = null;
-      window.retroAudio.playSupport();
       buzz(12);
       saveSkillSequence(seq);
     } else {
