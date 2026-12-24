@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#140f21" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>ZindanPoly</title>
+  <meta name="description" content="Zar at, zindan fethet, dostuna ihanet et. Tarayıcıda açılan, kurulumsuz ve ücretsiz çok oyunculu masa oyunu." />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="ZindanPoly" />
+  <meta property="og:title" content="ZindanPoly" />
+  <meta property="og:description" content="Zar at, zindan fethet, dostuna ihanet et. Linke dokun, hemen oyna." />
+  <meta property="og:url" content="https://lionfart.github.io/zindanpoly/" />
+  <meta property="og:image" content="https://lionfart.github.io/zindanpoly/assets/icons/preview.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/png" href="assets/icons/favicon.png" />
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/adventure.css" />
+  <link rel="preload" href="assets/banners/dragon.webp" as="image" />
+</head>
+<body>
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="brand-title">
+      <span>🏰 ZİNDANPOLY</span>
+      <span class="brand-subtitle">Zar · Zindan · İhanet</span>
+    </div>
+    <div class="topbar-controls">
+      <span id="room-code-badge" class="room-badge" style="display:none;">ODA: ----</span>
+      <button id="btn-bgm" class="pixel-btn btn-dark top-ico" data-tip="Müzik: kapalı">🎵</button>
+      <button id="btn-sfx" class="pixel-btn btn-dark top-ico" data-tip="Ses efektleri: açık">🔊</button>
+      <button id="btn-rules" class="pixel-btn btn-purple top-ico" data-tip="Nasıl oynanır?">📖</button>
+    </div>
+  </header>
+
+  <!-- ==================== LOBBY SCREEN ==================== -->
+  <main id="lobby-screen">
+    <div class="cover-art" aria-hidden="true"><div class="embers"></div></div>
+    <div class="cover-wordmark">
+      <h1>ZİNDAN<span>POLY</span></h1>
+      <p>ZAR <i>◆</i> ZİNDAN <i>◆</i> İHANET</p>
+    </div>
+    <div class="setup-shell">
+      <section class="party-panel" aria-labelledby="party-title">
+        <h2 id="party-title">Kahramanını seç</h2>
+        <div id="class-selector-grid"></div>
+        <div id="class-preview" aria-live="polite"></div>
+        <div class="setup-fields">
+          <label>Kahraman adı
+            <input id="player-name-input" type="text" class="pixel-input" placeholder="Adın" value="Maceracı" maxlength="20" />
+          </label>
+          <label>Hedef seviye
+            <select id="win-level-select" class="pixel-input">
+              <option value="5">Blitz · Sv. 5</option>
+              <option value="8" selected>Hızlı · Sv. 8</option>
+              <option value="10">Klasik · Sv. 10</option>
+              <option value="12">Destan · Sv. 12</option>
+            </select>
+          </label>
+        </div>
+        <button id="btn-invited" class="play-now" hidden>ODAYA KATIL <small></small></button>
+        <button id="btn-quick-play" class="play-now">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M4 2h16v2h2v16h-2v2H4v-2H2V4h2zm1 3v4h4V5zm10 0v4h4V5zm-5 5v4h4v-4zm-5 5v4h4v-4zm10 0v4h4v-4z"/></svg>
+          HEMEN OYNA <small>3 bot</small>
+        </button>
+        <div class="party-actions">
+          <button id="btn-create-room">Oda kur</button>
+          <button id="btn-create-hotseat">Aynı ekran</button>
+          <button id="btn-rooms">Odaya katıl</button>
+        </div>
+        <div class="profile-bar">
+          <button id="btn-quests"><span class="pb-ico">📜</span>Görevler <b id="quest-count">0/3</b></button>
+          <button id="btn-wardrobe"><span class="pb-ico">🎭</span>Dolap <b class="stars"><span id="star-count">0</span> ★</b></button>
+          <button id="btn-table-rules"><span class="pb-ico">⚙️</span>Ayarlar</button>
+        </div>
+      </section>
+      <dialog id="wardrobe" class="party-panel" aria-labelledby="wardrobe-title">
+        <button class="dialog-close" id="close-wardrobe" aria-label="Kapat">✕</button>
+        <h2 id="wardrobe-title">Dolap</h2>
+        <div class="wardrobe-tabs" role="tablist">
+          <button role="tab" data-tab="quests">Görevler</button><button role="tab" data-tab="hero">Kostüm</button><button role="tab" data-tab="dice">Zar</button>
+          <b class="stars"><span id="wardrobe-stars">0</span> ★</b>
+        </div>
+        <div id="wardrobe-body"></div>
+      </dialog>
+      <dialog id="table-rules" class="party-panel" aria-labelledby="table-rules-title">
+        <button class="dialog-close" id="close-table-rules" aria-label="Kapat">✕</button>
+        <h2 id="table-rules-title">Oda ayarları</h2>
+        <div id="lobby-rules" class="rule-list"></div>
+      </dialog>
+      <dialog id="room-browser" class="party-panel">
+        <button id="close-browser" aria-label="Kapat">✕</button>
+        <h2>Odaya katıl</h2>
+        <div class="join-row">
+          <input id="join-code-input" type="text" class="pixel-input" aria-label="Oda kodu" placeholder="ABC-DEF" maxlength="80" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase;" />
+          <button id="btn-join-code" class="pixel-btn">Katıl</button>
+        </div>
+        <div id="join-status" class="join-status" role="status" hidden></div>
+        <details id="hand-guest" class="hand">
+          <summary>Kod çalışmıyor mu? Elle bağlan</summary>
+          <p>Kodunu kurucuya gönder, gelen yanıtı buraya yapıştır.</p>
+          <button id="hand-make" class="pixel-btn btn-dark">Bağlantı kodu üret</button>
+          <div class="hand-next">
+            <textarea id="hand-offer" readonly rows="3" aria-label="Bağlantı kodun" onclick="this.select()"></textarea>
+            <textarea id="hand-answer" rows="3" aria-label="Kurucunun yanıtı" placeholder="Kurucunun yanıtı (ZP1.…)"></textarea>
+            <button id="hand-accept" class="pixel-btn">Bağlan</button>
+          </div>
+        </details>
+      </dialog>
+    </div>
+    <!-- WAITING ROOM BOX -->
+    <div id="waiting-room-box" class="pixel-box-gold" style="display:none;">
+      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+        <div>
+          <h2 id="waiting-room-title" style="font-family:var(--font-pixel); font-size:0.95rem; color:var(--accent-gold);">
+            ODA HAZIRLANIYOR...
+          </h2>
+          <p style="font-size:0.84rem; color:var(--text-muted); margin-top:4px;">
+            Arkadaşların bu oda koduyla katılabilir ya da boş koltuklara Bot / Yerel Oyuncu ekleyebilirsin.
+          </p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="btn-add-bot" class="pixel-btn btn-purple">🤖 Yapay Zeka Bot Ekle</button>
+          <button id="btn-add-local" class="pixel-btn btn-blue">🛋️ Aynı Ekrana Oyuncu Ekle</button>
+          <button id="btn-start-match" class="pixel-btn btn-green">⚔️ Macerayı Başlat!</button>
+          <button id="btn-leave-room" class="pixel-btn btn-dark">Odadan çık</button>
+        </div>
+      </div>
+      <div id="waiting-invite" class="invite-row" hidden>
+        <button id="btn-invite" class="pixel-btn btn-yellow">🔗 Davet et</button>
+        <span id="door-status" role="status"></span>
+      </div>
+      <details id="hand-host" class="hand" hidden>
+        <summary>Arkadaşın kodla giremiyor mu? Elle bağla</summary>
+        <p>Gönderdiği bağlantı kodunu yapıştır, çıkan yanıtı ona yolla.</p>
+        <textarea id="hand-friend" rows="3" aria-label="Arkadaşının bağlantı kodu" placeholder="Arkadaşının kodu (ZP1.…)"></textarea>
+        <button id="hand-reply" class="pixel-btn btn-dark">Yanıt üret</button>
+        <div class="hand-next"><textarea id="hand-reply-out" readonly rows="3" aria-label="Yanıt kodu" onclick="this.select()"></textarea></div>
+      </details>
+      <div id="waiting-host-note" style="display:none; margin-top:10px; font-size:0.86rem; color:var(--accent-gold);">
+        ⏳ Kurucunun oyunu başlatması bekleniyor…
+      </div>
+      <div id="waiting-seats-grid" class="waiting-players-grid"></div>
+      <div id="waiting-rules" class="rule-list"></div>
+    </div>
+  </main>
+
+  <!-- ==================== FULL-SCREEN IMMERSIVE GAME SCREEN ==================== -->
+  <section id="game-screen">
+    <!-- OFFSCREEN HIGH-RES STAGE BUFFER (Composited & Blended into the Center of the 2.5D Board!) -->
+    <canvas id="live-stage-canvas" width="840" height="320" style="display:none;"></canvas>
+
+    <!-- FULL-SCREEN 2.5D ISOMETRIC WORLD MAP + BLENDED CENTER BATTLE STAGE + ON-MAP POPUPS -->
+    <div class="board-25d-wrap pixel-box-gold">
+      <!-- the board canvas stays full-screen behind everything -->
+      <canvas id="world-3d-canvas" aria-hidden="true"></canvas>
+      <canvas id="board-25d-canvas" width="1440" height="900"></canvas>
+
+      <!-- HUD LAYER: one flex column over the board. Regions sit in normal flow and push each
+           other instead of overlapping; only their controls catch the pointer, the gaps fall
+           through to the board. Other panels (e.g. a battle panel) can join .hud-bottom. -->
+      <div class="hud-layer">
+        <!-- TOP: players strip + round / jackpot / camera cluster (wraps onto a 2nd row when narrow) -->
+        <div class="hud-top">
+          <div class="map-top-left-hud">
+            <div id="actor-switcher-box" class="stage-hud-pill" style="display:none;">
+              <span style="font-size:0.7rem; color:var(--accent-gold);">🎭</span>
+              <select id="active-actor-select" class="pixel-input" style="padding:2px 6px; font-size:0.75rem; width:auto;"></select>
+            </div>
+            <div id="players-hud-list" class="floating-heroes-strip"></div>
+          </div>
+
+          <div class="stage-top-hud">
+            <div id="stage-turn-badge" class="stage-hud-pill">
+              <span id="round-indicator" style="color:var(--accent-gold); margin-right:6px;">TUR 1</span>
+              <span class="turn-name-wrap">▶ <strong id="stage-turn-name">Maceracı</strong></span>
+              <span id="final-round-pill" class="stage-hud-pill final-round-pill" style="display:none; margin-left:8px;">🐉 FİNAL</span>
+              <span id="stage-turn-timer" style="display:none; margin-left:8px; font-weight:700;"></span>
+            </div>
+            <div id="omen-pill" class="stage-hud-pill omen-pill" hidden></div>
+            <div id="stage-jackpot-badge" class="stage-hud-pill" style="color:var(--accent-gold);">🏆 100G</div>
+            <button id="btn-camera-mode" class="pixel-btn btn-dark" data-tip="Tüm harita" aria-label="Tüm harita">🗺️</button>
+          </div>
+        </div>
+
+        <!-- LEFT (middle band): live toasts + log / chat drawer -->
+        <div class="hud-mid">
+          <div class="floating-log-wrap">
+            <div id="live-toast-strip" class="live-toast-strip"></div>
+            <div class="map-key" aria-label="Harita işaretleri">
+              <span><canvas width="48" height="40" data-seal="dungeon"></canvas>Zindan</span>
+              <span><canvas width="48" height="40" data-seal="companion"></canvas>Yoldaş</span>
+              <span><canvas width="48" height="40" data-seal="item"></canvas>Eşya</span>
+            </div>
+            <button id="btn-toggle-log" class="pixel-btn btn-dark" data-tip="Macera günlüğü ve sohbet">📜 Günlük</button>
+            <div id="floating-log-drawer" class="floating-log-drawer pixel-box" style="display:none;">
+              <div class="section-title">
+                <span>📜 💬</span>
+                <button id="btn-close-log" class="pixel-btn btn-dark" style="padding:2px 6px; font-size:0.65rem;">✕</button>
+              </div>
+              <div id="adventure-log-list" class="adventure-log-list"></div>
+              <form id="chat-form" style="display:flex; gap:6px; margin-top:6px;">
+                <input id="chat-input" type="text" class="pixel-input" placeholder="Mesaj veya sataşma yaz..." style="padding:5px 8px; font-size:0.78rem;" />
+                <button type="submit" class="pixel-btn" style="padding:5px 10px; font-size:0.76rem;">Gönder</button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <!-- one-tap reactions, only when people play on different devices -->
+        <div id="emotes" class="emotes" hidden><button id="btn-emote" aria-label="İfade gönder">😄</button><div id="emote-list" hidden></div></div>
+
+        <!-- BOTTOM column: info sheets (phone) → card tray → action dock -->
+        <div class="hud-bottom">
+          <!-- hero stats popup: floats on the map on desktop, a bottom sheet on phones -->
+          <div id="hero-hover-popup" class="map-floating-popup" style="display:none;"></div>
+          <!-- tile inspector popup: same behaviour -->
+          <div id="tile-map-popup" class="map-floating-popup" style="display:none;">
+            <div id="tile-inspector-content"></div>
+          </div>
+
+          <!-- CARD TRAY: closed by default; a tab opens its pane above the tab row -->
+          <div id="card-tray" class="card-tray" data-open="">
+            <div class="tray-panel">
+              <div id="hand-cards-container" class="tray-panes"></div>
+              <div id="floating-assets-drawer" class="tray-pane tray-assets" data-pane="assets">
+                <div id="owned-assets-list" class="owned-assets-list"></div>
+              </div>
+            </div>
+            <div class="tray-tabs" role="tablist">
+              <button class="tray-tab" data-tab="cards" role="tab" data-tip="Kartlar"><span class="tab-ico">🃏</span><span class="tab-lbl">Kartlar</span><span class="tab-badge" hidden></span></button>
+              <button class="tray-tab" data-tab="item" role="tab" data-tip="Ekipman"><span class="tab-ico">🎒</span><span class="tab-lbl">Ekipman</span><span class="tab-badge" hidden></span></button>
+              <button class="tray-tab" data-tab="skill" role="tab" data-tip="Beceriler"><span class="tab-ico">✨</span><span class="tab-lbl">Beceriler</span><span class="tab-badge" hidden></span></button>
+              <button id="btn-toggle-assets" class="tray-tab tray-tab-assets" data-tab="assets" role="tab" data-tip="Mülklerin"><span class="tab-ico">🏰</span><span class="tab-lbl">Mülkler</span><span id="owned-count-badge" class="tab-count">0</span></button>
+            </div>
+          </div>
+
+          <div id="coach" class="coach" role="status" hidden><span></span><button aria-label="Tamam">✕</button></div>
+          <div id="battle-cards" aria-label="Savaş kartları" role="region" hidden></div>
+          <!-- ACTION DOCK: roll / choices / combat panel -->
+          <div id="center-action-dock" class="center-action-dock"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== RULES MODAL ==================== -->
+  <div id="rules-modal" class="modal-backdrop">
+    <div class="modal-box pixel-box-gold">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h2 style="font-family:var(--font-pixel); font-size:0.95rem; color:var(--accent-gold);">
+          📖 ZİNDANPOLY NASIL OYNANIR?
+        </h2>
+        <button id="btn-close-rules" class="pixel-btn btn-red" style="padding:5px 10px;">Kapat ✕</button>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:12px; font-size:0.9rem; line-height:1.5; color:#e9e2f8;">
+        <div>
+          <div class="map-key rules-key">
+            <span><canvas width="48" height="40" data-seal="dungeon"></canvas>Zindan</span>
+            <span><canvas width="48" height="40" data-seal="companion"></canvas>Yoldaş</span>
+            <span><canvas width="48" height="40" data-seal="item"></canvas>Eşya</span>
+          </div>
+          <strong>İki zar</strong> seni uzağa götürür; çift gelirse zarın sayısı × 20 altın kazanırsın. <strong>Tek zar</strong> 1–6 kare ilerletir, yakındaki kareyi hedeflemek için iyidir. Düğmeye basılı tutunca varabileceğin kareler parlar. Kareye dokunarak ayrıntılarını gör. Telefonda yolu yukarı aşağı kaydırabilirsin. <strong>🗺️</strong> düğmesi ya da iki parmakla küçültmek haritanın tamamını açar, oyunu bu açıdan da oynayabilirsin.
+        </div>
+        <div>
+          <strong style="color:var(--accent-gold);">🏆 1. Zafer Koşulu:</strong>
+          Hedef seviyeye ulaştığın sıranın sonunda tam canla Kadim Ejderha’ya meydan okursun. Onu devirirsen maçı kazanırsın. Kaybedersen hedefin bir seviye altına döner, yeniden deneyebilirsin. Ejderha canı azaldıkça önce havalanır, sonra zemini çökertir.
+        </div>
+        <div>
+          <strong style="color:var(--accent-gold);">💪 Azim:</strong>
+          Seviye atlamadan biten her turun sonunda portrendeki üç çentikten biri dolar; üçü dolunca <strong>+1 seviye</strong> alırsın. Zar sana savaş getirmese de geride kalmazsın. Azim, hedef seviyeyi tek başına vermez. Bayılırsan bir seviye kaybedersin ama olduğun karede kalırsın.
+        </div>
+        <div>
+          <strong style="color:var(--accent-gold);">🌕 Dünya olayları:</strong>
+          Her üç turda bir, yalnızca o tur süren bir olay başlar: <strong>Kızıl Ay</strong> (canavarlar +3 güç, savaş altını 2 kat), <strong>Kervan Günü</strong> (tapu ve geliştirme %30 ucuz), <strong>Kaçak Sisi</strong> (haraçlar yarı fiyat), <strong>Haraç Bayramı</strong> (haraçlar 2 kat), <strong>Yıldız Yağmuru</strong> (herkes 1 kart çeker, çift zar 2 kat öder).
+        </div>
+        <div>
+          <strong style="color:var(--accent-gold);">🏰 2. Zindan Kareleri (Renk Grupları):</strong>
+          Sahipsiz bir zindanı satın alabilir veya savaşarak fethedebilirsin. Kazanırsan ganimet alırsın ve paran yeterse tapuyu yarı fiyatına otomatik alırsın. Bir renk grubunu tamamlarsan o gruptan %50 fazla haraç toplarsın ve canavarların +4 güç kazanır. Rakibinin zindanında haraç öde veya canavarı yenerek bedelsiz geç. Zaferden sonra istersen tapuyu alabilirsin. Eski sahibine, alış fiyatı ile yapılan yatırımın büyük olanının %80’ini ödersin. Kale seviyesini korur.
+          <p><strong>Mülkler</strong> bölümünde her tur bir mülkünü altınla bir seviye geliştirebilirsin. Tekrar üzerine gelmen gerekmez. Kart ve olaylardan gelen ücretsiz geliştirmeler bu hakkı harcamaz. En yüksek seviye 5’tir.</p>
+          <p>Tapunu loncaya satarsan yatırdığın altının %75’ini geri alırsın. Haritada rakibin mülküne dokunarak altınla veya bir tapunu vererek teklif yapabilirsin. Botlar da setini tamamlamak için senden tapu isteyebilir.</p>
+          <p><strong>Açık artırma:</strong> İki turda bir sahipsiz bir tapu satışa çıkar. Herkes gizli teklif verir, en yüksek veren teklifini öder ve tapuyu alır. Eşitlikte düşük seviyeli olan kazanır.</p>
+        </div>
+        <div>
+          <strong style="color:var(--accent-gold);">⚔️ 3. Eşya Ocakları &amp; Yoldaş (Companion) Kareleri:</strong>
+          Eşya ve yoldaş karelerini satın alıp 5. seviyeye kadar geliştirebilirsin. Savaşta güç kazanır, oraya gelen rakiplerden haraç toplarsın. Hızlı oyunda ekipmanlarını otomatik kuşanırsın. Bu ayarı Ekipman sekmesinden değiştirebilirsin. <strong>Hepsini kuşan</strong> yalnızca o an elindeki ekipmanları takar.
+          <p>Kartın resmine dokunarak ayrıntılarına bakabilir, altındaki düğmeyle kartı kullanabilirsin. Aynı kartın kopyaları birlikte görünür. Her dokunuşta bir tane kullanırsın.</p>
+        </div>
+        <div>
+          <strong style="color:var(--accent-gold);">🤝👹 4. Zindan Savaşı: Destek &amp; Köstek Evresi:</strong>
+          Ayrıntı için karta basılı tut. Tek dokunuşla kartı hemen oynarsın. Kart oynamak seni savaşa katmaz. Pas geçsen bile canlı savaşta bir kart oynayabilirsin. Tek başına lider olan oyuncuya veya finaliste karşı iki köstekçi birleşirse canavar bu savaşta +2 güç alır.
+          <ul style="margin-left:18px; margin-top:4px;">
+            <li><strong>DESTEK OL</strong> Savaşçı kabul ederse yanında savaşırsın. Zaferde ayakta kalırsan altının %30’unu alırsın. Kartlar savaşçıda kalır.</li>
+            <li><strong>KÖSTEK OL</strong> Canavarın yanında savaşırsın. Düşersen seviye, altın ve kart kaybedebilirsin.</li>
+            <li><strong>CANLI SAVAŞ</strong> Süre dolunca beceri dizindeki sıradaki hamleyi yaparsın. Bu tur farklı bir hamle için düğmeye dokun veya numarasına bas. Seçimi tekrar tıklarsan dizine dönersin. Savaşçı, yardımcılar ve canavarın yanındakiler kendi hamlelerini seçebilir.</li>
+            <li><strong>SAVUNMA</strong> 6 can yeniler ve turda alacağın darbe hasarını %60 azaltır. Sonraki tur saldırırsan karşı vuruşla %50 fazla hasar verirsin. 8 tur içinde canavarı devirmelisin, evreli finalde 10 turun var.</li>
+            <li><strong>ZAMANLAMA</strong> Darbeler bitince ibre çubuğu bir kez geçer. Altın bölgedeyken seçtiğin hamle %25 güçlenir. Her tur yalnızca ilk dokunuşun sayılır.</li>
+            <li><strong>KARŞI HAMLE</strong> Kırmızı ok, ağır darbenin kime geleceğini gösterir. Hedef altın bölgede savunursa hasar almaz ve canavar bir tur sersemler.</li>
+            <li><strong>TAKIM KOMBOSU</strong> Bir takım arkadaşının becerisini uyumlu bir beceriyle sürdürürsen kombo etkisini sen alırsın.</li>
+            <li><strong>BECERİLER</strong> Saldır, savun veya becerini kullan. Bütün öğrendiğin beceriler savaş sırasında yan yana görünür. Beceriler sekmesinde sırayı otomatik oluşturabilir veya bir hamleye dokunup değiştirebilirsin. Üç becerin varsa yeni becerinin hangisinin yerini alacağını seçersin. Art arda uyumlu hamleler kombo oluşturur.</li>
+            <li><strong>KAÇIŞ ZARI:</strong> Final dışında canavar üstün gelirse savaşçı 1d6 Kaçış Zarı atar (5-6 gelirse kurtulur, yoksa canavarın "Kötü Şeyler" cezasını çeker!).</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== VICTORY MODAL ==================== -->
+  <div id="victory-modal" class="modal-backdrop">
+    <div class="modal-box pixel-box-gold" style="text-align:center;">
+      <h1 style="font-family:var(--font-pixel); font-size:1.3rem; color:var(--accent-gold); margin-bottom:12px;">
+        ŞAMPİYON!
+      </h1>
+      <div id="victory-body" style="font-size:1.05rem; margin-bottom:18px;"></div>
+      <button onclick="startNewAdventure()" class="pixel-btn btn-green" style="font-size:1rem; padding:12px 24px;">
+        🔄 Yeni Maceraya Başla
+      </button>
+    </div>
+  </div>
+
+  <script type="module" src="js/audio.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
