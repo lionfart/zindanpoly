@@ -96,12 +96,16 @@ function schedule(engine, broadcast, meta, delayMs, fn) {
 function scheduleStep(engine, broadcast, gen, delayMs) {
   const cur = engine.getCurrentPlayer();
   if (!cur || !cur.isBot) return false;
-  if (engine.lastSet && engine.players.some((p) => !p.isBot)) delayMs = Math.max(delayMs, engine.lastSet.at + SET_SCENE_MS - Date.now());
+  const scene = Math.max(engine.lastSet?.at || 0, engine.lastCastle?.at || 0);
+  if (scene && engine.players.some((p) => !p.isBot)) delayMs = Math.max(delayMs, scene + SET_SCENE_MS - Date.now());
   schedule(engine, broadcast, { label: 'stepBotTurn', kind: 'chain', playerId: cur.id, chainGen: gen }, delayMs, () =>
     BotAI._step(engine, broadcast, gen)
   );
   return true;
 }
+
+/** Would one more level turn this deed into a castle? */
+const makesCastle = (engine, tile) => Number(engine.settings.castles && tile.type === 'dungeon' && [2, 4].includes(engine.boardState[tile.index].level));
 
 function tileChoiceFallback(type) {
   return type === 'rival_dungeon' ? 'pay_toll' : type === 'curse_altar' ? 'accept' : 'pass';
@@ -717,12 +721,12 @@ class BotAI {
 
     if (engine.phase === 'POST_ACTION') {
       if (engine.conquest && current.gold >= engine.conquest.cost + 40) engine.claimConquest(current.id);
-      // Keep a reserve for tolls and purchases. Prefer low-level holdings.
+      // Keep a reserve for tolls and purchases. Prefer a level that makes a castle, then low-level holdings.
       if (!current.upgradedThisTurn && !engine.finalRound) {
         const candidate = BOARD_TILES.filter(t=>{
           const st = engine.boardState[t.index];
           return st?.ownerId === current.id && st.level < 5 && current.gold >= engine.upgradeCostOf(t) + 220;
-        }).sort((a,b)=>engine.boardState[a.index].level - engine.boardState[b.index].level || a.upgradeCost - b.upgradeCost)[0];
+        }).sort((a,b)=>makesCastle(engine,b) - makesCastle(engine,a) || engine.boardState[a.index].level - engine.boardState[b.index].level || a.upgradeCost - b.upgradeCost)[0];
         if (candidate) engine.upgradeProperty(current.id,candidate.index);
       }
       BotAI.tryTrade(engine, current);

@@ -47,6 +47,9 @@ const AUCTION_MS = 10000;
 const AUCTION_REVEAL_MS = 2600;
 const MIN_BID = 40;
 const MYSTERY_TILES = 3;
+// Castles: a dungeon deed grows into a castle at these levels, and its toll jumps
+const CASTLE_LEVEL = 3, GREAT_CASTLE_LEVEL = 5;
+const CASTLE_TOLL = 2, GREAT_CASTLE_TOLL = 2.5;
 // Companion moves in battle (one per companion tile sprite)
 const PET_MOVES = {
   monster_skeleton: { petName: 'İskelet Asker', name: 'Kemik Kılıç', icon: '💀', target: 'single', mul: 0.9, fx: 'slash' },
@@ -125,6 +128,7 @@ class GameEngine {
     this.auction = null;
     this.sharedScreen = false; // several players take turns on one device
     this.lastSet = null; // the latest completed colour set, for its scene
+    this.lastCastle = null; // the latest castle, for the same reason
 
     // Initialize board ownership state
     BOARD_TILES.forEach((tile) => {
@@ -436,6 +440,20 @@ class GameEngine {
     this.addLog(`👑 SET TAMAM! **${owner.name}** bu bölgenin bütün tapularını topladı: haraç %50 arttı, canavarlar +4 güç kazandı!`, 'highlight');
   }
 
+  // Called after a deed gained a level: a new castle gets its scene too.
+  _noteCastle(tileIndex) {
+    const { ownerId, level } = this.boardState[tileIndex], tile = BOARD_TILES[tileIndex];
+    if (!this.settings.castles || tile.type !== 'dungeon' || (level !== CASTLE_LEVEL && level !== GREAT_CASTLE_LEVEL)) return;
+    const great = level === GREAT_CASTLE_LEVEL;
+    this.lastCastle = { seq: (this.lastCastle?.seq || 0) + 1, playerId: ownerId, tileIndex, great, at: Date.now() };
+    this.addLog(`🏰 ${great ? 'BÜYÜK KALE' : 'KALE'}! **${this.getPlayerById(ownerId).name}**, **${tile.name}** üzerinde ${great ? 'büyük bir kale' : 'bir kale'} yükseltti: haraç artık ${this.getTileMetrics(tileIndex).toll}G!`, 'highlight');
+  }
+
+  _castleToll(level) {
+    if (!this.settings.castles || level < CASTLE_LEVEL) return 1;
+    return level >= GREAT_CASTLE_LEVEL ? GREAT_CASTLE_TOLL : CASTLE_TOLL;
+  }
+
   hasFullColorGroup(ownerId, group, acquiring = null) {
     if (!ownerId || !group) return false;
     const groupTiles = BOARD_TILES.filter((t) => t.type === 'dungeon' && t.group === group);
@@ -465,7 +483,7 @@ class GameEngine {
     if (tile.type === 'dungeon') {
       const fullSet = this.hasFullColorGroup(ownerId, tile.group, tile.index);
       const setMultiplier = fullSet ? 1.5 : 1;
-      const toll = Math.round(tile.baseToll * (1 + (level - 1) * 0.65) * setMultiplier * this._ownerTollMul(ownerId) * this._omenToll());
+      const toll = Math.round(tile.baseToll * (1 + (level - 1) * 0.65) * this._castleToll(level) * setMultiplier * this._ownerTollMul(ownerId) * this._omenToll());
       const blood = this.omen?.id === 'blood';
       const scaleBonus = (this.monsterScaleBonus || 0) + (blood ? 3 : 0);
       const monsterPower = tile.monster.level + 2 + (level - 1) * 4 + (fullSet ? 4 : 0) + scaleBonus;
@@ -561,7 +579,9 @@ class GameEngine {
     return {ok:true};
   }
 
+  /** Returns what the player could not pay even after selling deeds (0 if everything was covered). */
   adjustGold(player, delta) {
+    let unpaid = 0;
     player.gold += delta;
     if (player.gold < 0) {
       // Auto-liquidate lowest property if in debt
@@ -585,9 +605,18 @@ class GameEngine {
       }
 
       if (player.gold < 0) {
+        unpaid = -player.gold;
         player.gold = 0;
       }
     }
+    return unpaid;
+  }
+
+  // The receiver gets what was really paid, so a debt nobody can cover does not print gold. Returns that amount.
+  _pay(from, to, amount) {
+    const paid = amount - this.adjustGold(from, -amount);
+    if (to) this.adjustGold(to, paid);
+    return paid;
   }
 
   damagePlayer(player, hpLoss, reason = '') {
@@ -822,9 +851,9 @@ class GameEngine {
       } else {
         const rawDmg = player.heroClass === 'rogue' ? 15 : 30;
         const { actualLoss } = this.damagePlayer(player, rawDmg, 'Bıçaklı Tuzak');
-        this.adjustGold(player, -35);
-        this.treasurePoolGold += 35;
-        this.addLog(`🩸 ${player.name} Bıçaklı Tuzağa yakalandı (Zar: ${roll})! -${actualLoss} Can ve -35 Altın kaybetti.`, 'danger');
+        const lost = this._pay(player, null, 35);
+        this.treasurePoolGold += lost;
+        this.addLog(`🩸 ${player.name} Bıçaklı Tuzağa yakalandı (Zar: ${roll})! -${actualLoss} Can ve -${lost} Altın kaybetti.`, 'danger');
       }
       this.phase = 'POST_ACTION';
       return;
@@ -907,9 +936,7 @@ class GameEngine {
       this.addLog(`⚔️ ${player.name}, ${owner.name} adlı oyuncunun zindanı olan **${tile.name}** (Seviye ${state.level}) karesine geldi! Ya ${metrics.toll}G haraç ödeyecek ya da Canavarla savaşacak!`, 'warning');
     } else {
       // Rival's Item Forge or Companion Sanctuary
-      const toll = metrics.toll;
-      this.adjustGold(player, -toll);
-      this.adjustGold(owner, toll);
+      const toll = this._pay(player, owner, metrics.toll);
       owner.stats.tollsCollected += toll;
       const label = tile.type === 'item' ? 'Atölye Kirası' : 'Yoldaş Muhafız Haracı';
       this.addLog(`💰 ${player.name}, ${owner.name} oyuncusunun **${tile.name}** (Sv.${state.level}) karesine geldi ve ${toll} Altın ${label} ödedi!`, 'warning');
@@ -928,6 +955,7 @@ class GameEngine {
         const pick = myProps[Math.floor(Math.random() * myProps.length)];
         this.boardState[pick].level += 1;
         this._clearPropertyOffer(pick);
+        this._noteCastle(pick);
         this.addLog(`⚒️ KADER OLAYI (${ev.name}): ${player.name} oyuncusunun **${BOARD_TILES[pick].name}** karesi ÜCRETSİZ Seviye ${this.boardState[pick].level} oldu!`, 'highlight');
       } else {
         this.adjustGold(player, 120);
@@ -1001,12 +1029,12 @@ class GameEngine {
       this.addLog(`🛡️ ${targetPlayer.name} (Paladin) Kutsal Kalkanı sayesinde "${curse.name}" lanetinin yarısını savuşturdu!`, 'info');
     }
     const {gold,hp,power,shackle} = this.curseCost(targetPlayer,curse);
-    this.adjustGold(targetPlayer,-gold);
-    this.treasurePoolGold += gold;
+    const paid = this._pay(targetPlayer,null,gold);
+    this.treasurePoolGold += paid;
     if (hp) this.damagePlayer(targetPlayer,hp,curse.name);
-    if (power) targetPlayer.tempPowerDebuff = power;
+    if (power) targetPlayer.tempPowerDebuff = Math.min(targetPlayer.tempPowerDebuff || 0, power); // never eases a worse one
     if (shackle) targetPlayer.shackled = true;
-    const loss = [`-${gold}G`,hp && `-${hp} can`,power && `${power} güç`,shackle && 'sonraki atış tek zar'].filter(Boolean).join(' · ');
+    const loss = [`-${paid}G`,hp && `-${hp} can`,power && `${power} güç`,shackle && 'sonraki atış tek zar'].filter(Boolean).join(' · ');
     this.addLog(`🔮 ${targetPlayer.name} · ${curse.name} · ${loss}`, 'danger');
   }
 
@@ -1023,6 +1051,9 @@ class GameEngine {
     // 0. Unknown Mystery Encounter Choice (❓ Bilinmeyen Olay)
     if (choice.type === 'mystery_choice') {
       const enc = choice.encounter;
+      // Time ran out, too little gold or not one of the options: the harmless way out of this very event.
+      const offered = enc.options.some((o) => o.id === action) && (action !== 'buy_relic' || player.gold >= 60);
+      if (!offered) action = enc.options.find((o) => o.style === 'success').id;
       let outcomeText = '';
       let teleported = false;
 
@@ -1109,7 +1140,7 @@ class GameEngine {
         player.hp = Math.min(player.maxHp, player.hp + 40);
         this.adjustGold(player, 75);
         outcomeText = `🙏 Kadim Ruhlar kutsadı: ${player.name} +40 Can ve +75 Altın kazandı!`;
-      } else if (action === 'buy_relic' && player.gold >= 60) {
+      } else if (action === 'buy_relic') {
         this.adjustGold(player, -60);
         player.gearPowerBonus += 2;
         this.giveCards(player, 1);
@@ -1246,12 +1277,8 @@ class GameEngine {
     if (choice.type === 'rival_dungeon') {
       const owner = this.getPlayerById(choice.ownerId);
       if (action === 'pay_toll') {
-        const toll = choice.toll;
-        this.adjustGold(player, -toll);
-        if (owner) {
-          this.adjustGold(owner, toll);
-          owner.stats.tollsCollected += toll;
-        }
+        const toll = this._pay(player, owner, choice.toll);
+        if (owner) owner.stats.tollsCollected += toll;
         this.addLog(`💸 ${player.name}, ${owner ? owner.name : 'Zindan'} efendisine ${toll} Altın geçiş haracı ödedi.`, 'warning');
         this.pendingChoice = null;
         this.phase = 'POST_ACTION';
@@ -3375,6 +3402,7 @@ class GameEngine {
           st.ownerId = null;
           st.level = 1;
           st.invested = 0;
+          this._clearPropertyOffer(owned[0].index);
           notes.push(`${owned[0].name} kaybedildi`);
         }
       }
@@ -3383,15 +3411,12 @@ class GameEngine {
       if (c.mode === 'rival_challenge' && c.ownerId) {
         const owner = this.getPlayerById(c.ownerId);
         const metrics = this.getTileMetrics(c.tileIndex);
-        goldLost = Math.round((metrics.toll * 1.3 + (c.extraBadGoldFromSabotage || 0)) * multiplier);
-        const paid = Math.min(victim.gold, goldLost);
-        this.adjustGold(victim, -goldLost);
-        if (owner && owner.id !== victim.id) {
-          this.adjustGold(owner, paid);
-          owner.stats.tollsCollected += paid;
-        }
+        const fine = Math.round((metrics.toll * 1.3 + (c.extraBadGoldFromSabotage || 0)) * multiplier);
+        const receiver = owner && owner.id !== victim.id ? owner : null;
+        goldLost = this._pay(victim, receiver, fine);
+        if (receiver) receiver.stats.tollsCollected += goldLost;
       } else {
-        this.adjustGold(victim, -goldLost);
+        goldLost = this._pay(victim, null, goldLost);
         this.treasurePoolGold += Math.round(goldLost / 2);
       }
     }
@@ -3437,9 +3462,7 @@ class GameEngine {
       if (c.mode === 'rival_challenge' && c.ownerId) {
         const owner = this.getPlayerById(c.ownerId);
         const metrics = this.getTileMetrics(c.tileIndex);
-        const halfToll = Math.round(metrics.toll * 0.5);
-        this.adjustGold(fighter, -halfToll);
-        if (owner) this.adjustGold(owner, halfToll);
+        const halfToll = this._pay(fighter, owner, Math.round(metrics.toll * 0.5));
         escapeTollMsg = ` (Kaçarken zindan sahibine ${halfToll}G ödedi)`;
       }
       const helperMsgs = [];
@@ -3510,6 +3533,7 @@ class GameEngine {
     state.invested = (state.invested || 0) + cost;
     player.upgradedThisTurn = true;
     this._clearPropertyOffer(tileIndex);
+    this._noteCastle(tileIndex);
     // An open landing shortcut is no longer actionable after using the turn's upgrade.
     if (this.pendingChoice?.type === 'own_property') this._finishPropertyChoice(this.pendingChoice.tileIndex);
 
@@ -3668,6 +3692,7 @@ class GameEngine {
           const pick = myProps[Math.floor(Math.random() * myProps.length)];
           this.boardState[pick].level += 1;
           this._clearPropertyOffer(pick);
+          this._noteCastle(pick);
           if (this.boardState[pick].level === 5) this._finishPropertyChoice(pick);
           this.addLog(
             `🔨 MİMAR ÇEKİCİ! **${player.name}** "${card.name}" ile **${BOARD_TILES[pick].name}** mülkünü ÜCRETSİZ **Seviye ${this.boardState[pick].level}** yaptı!`,
@@ -3740,8 +3765,12 @@ class GameEngine {
 
     this.conquest = null;
     if (this.finalRound && player.level >= this.winLevel) return this.startFinalBoss(player);
-    // A bot's offer waits for one whole turn of its seller, then it is off the table and never blocks the next one.
-    if (this.pendingTrade?.sellerId === player.id && this.getPlayerById(this.pendingTrade.buyerId)?.isBot && this.pendingTrade.round < this.round) this.pendingTrade = null;
+    // An offer waits for one whole turn of its seller, then it is off the table: only one can be open at a time.
+    const offer = this.pendingTrade;
+    if (offer?.sellerId === player.id && offer.round < this.round) {
+      this.pendingTrade = null;
+      this.addLog(`📜 **${player.name}** yanıt vermedi, ${offer.tileName} teklifi masadan kalktı.`, 'info');
+    }
 
     this._gainGrit(player);
     this.turnIndex = (this.turnIndex + 1) % this.players.length;
@@ -3908,6 +3937,7 @@ class GameEngine {
     move(this.activeCombat?.goldAt, 'from', 'to');
     move(this.auction, 'startedAt', 'endsAt');
     move(this.lastSet, 'at');
+    move(this.lastCastle, 'at');
   }
 
   serialize() {
@@ -3958,6 +3988,7 @@ class GameEngine {
       settings: this.settings,
       auction: this._publicAuction(),
       lastSet: this.lastSet,
+      lastCastle: this.lastCastle,
       treasurePoolGold: this.treasurePoolGold,
       worldLapCount: this.worldLapCount || 0,
       monsterScaleBonus: this.monsterScaleBonus || 0,

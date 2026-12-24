@@ -1,7 +1,7 @@
 // The live board: a floating island rendered with WebGL2. The game engine tells it where heroes are
 // and who owns what; it draws the scene and reports where things ended up on screen.
 import { m4, add, sub, mulS, norm, cross, mix, mix3, clamp, lin, rgb, program, texture, Targets, seeded } from './gl.js';
-import { Mesh, STRIDE, makeTrack, buildTerrain, buildScenery, buildSlabs, buildLandmarks, buildProperty, buildArena, buildDie, plotOf, accentOf, TILE_TOP, WATER, PEAK } from './build.js';
+import { Mesh, STRIDE, makeTrack, buildTerrain, buildScenery, buildSlabs, buildLandmarks, buildProperty, castleTier, buildArena, buildDie, plotOf, accentOf, TILE_TOP, WATER, PEAK } from './build.js';
 import { SpriteAtlas, BOARD_SIZE } from './sprites.js';
 import { throwPose, shakePose, LANDINGS } from './dice.js';
 import * as S from './shaders.js';
@@ -219,13 +219,13 @@ export class World3D {
       const st = state.boardState[p.i];
       if (!st) continue;
       const own = st.ownerId ? owners.get(st.ownerId) || null : null;
-      const tile = this.tiles[p.i], keep = Boolean(own && st.metrics?.fullSet && this.keeps[tile.group] === p.i);
-      const k = `${st.level}|${own}${keep ? '|K' : ''}`;
+      const tile = this.tiles[p.i], tier = own ? castleTier(state, tile, st, this.keeps[tile.group]) : 0;
+      const k = `${st.level}|${own}|${tier}`;
       const prev = this.builds.get(p.i);
-      if (!prev) this.builds.set(p.i, { key: k, start: -9 });
-      else if (prev.key !== k) this.builds.set(p.i, { key: k, start: this.time, rising: keep && !prev.key.endsWith('K') });
+      if (!prev) this.builds.set(p.i, { key: k, tier, start: -9 });
+      else if (prev.key !== k) this.builds.set(p.i, { key: k, tier, start: this.time, rising: tier > prev.tier });
       const now = this.builds.get(p.i), age = this.time - now.start;
-      let grow = 1, rise = keep ? 1 : null;
+      let grow = 1, rise = 1;
       if (now.rising && age < 1.7) {
         growing = true;
         rise = smooth(clamp(age / 1.6));
@@ -233,12 +233,12 @@ export class World3D {
         const s = this.sites[p.i], a = this.random() * 6.28;
         this.puff({ x: s.x + Math.cos(a) * 1.4, y: this.plots[p.i] + 0.1, z: s.z + Math.sin(a) * 1.2, vx: Math.cos(a) * 1.3, vy: 0.7 + this.random(), vz: Math.sin(a) * 1.3, g: -1.5, drag: 2, life: 0.8, size: 0.26, col: [226, 205, 170], a: 0.75, cover: 1 });
       }
-      if (age < 0.7) {
+      if (age < 0.7 && !now.rising) {
         growing = true;
         const t = clamp(age / 0.62);
         grow = 1 + Math.sin(t * Math.PI * 1.7) * 0.22 * (1 - t) - (1 - t) ** 3 * 0.75;
       }
-      list.push([p, st, own, grow, rise]);
+      list.push([p, st, own, grow, rise, tier]);
       key += k + ',';
     }
     if (key === this.structureKey && !growing && !this.wasGrowing) return;
@@ -247,7 +247,7 @@ export class World3D {
     const mesh = this.structureMesh || (this.structureMesh = new Mesh(9000));
     mesh.n = 0;
     mesh.idx.length = 0;
-    for (const [p, st, own, grow, rise] of list) buildProperty(mesh, p, this.tiles[p.i], st.level, own, this.plots[p.i], grow, rise);
+    for (const [p, st, own, grow, rise, tier] of list) buildProperty(mesh, p, this.tiles[p.i], st.level, own, this.plots[p.i], grow, rise, tier);
     const fresh = !this.structures;
     this.structures = this.upload(mesh, this.structures);
     if (fresh) this.gl.bindVertexArray(null);

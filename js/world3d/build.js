@@ -496,7 +496,27 @@ function lair(m, level, group, owner) {
   }
 }
 
-// A completed colour set: the lair of its middle deed becomes the castle of the region.
+// Level 3 and 4: the lair is walled in. The fourth level adds the towers at the back and a higher keep.
+function fort(m, level, group, owner) {
+  const [stone, dark, glow] = THEMES[group], roof = owner || '#6d6480', tall = level >= 4;
+  m.box(0, -0.1, 0, 2.2, 0.2, 1.8, dark);
+  for (const [x, z, w, d] of [[0, 0.68, 1.6, 0.2], [0, -0.68, 1.6, 0.2], [0.82, 0, 0.2, 1.2], [-0.82, 0, 0.2, 1.2]]) m.box(x, 0, z, w, 0.72, d, stone).box(x, 0.72, z, w + 0.05, 0.07, d + 0.07, dark);
+  for (const x of [-0.56, 0.56]) m.box(x, 0.79, 0.69, 0.17, 0.15, 0.14, stone);
+  m.box(0, 0, 0.76, 0.66, 0.98, 0.2, stone).box(0, 0.98, 0.76, 0.76, 0.1, 0.28, dark).box(0, 0, 0.87, 0.4, 0.58, 0.04, glow, 0.7, 0.8);
+  for (let j = 0; j < level; j++) m.gem((j - (level - 1) / 2) * 0.18, 0.72, 0.9, 0.055, 0.16, '#ffe27a', 0.9, 4);
+  for (const x of [-0.86, 0.86]) for (const z of tall ? [0.7, -0.7] : [0.7]) {
+    const h = z < 0 ? 1.6 : 1.28;
+    m.drum(x, 0, z, 0.28, h, 8, stone).drum(x, h, z, 0.34, 0.11, 8, dark).drum(x, h + 0.11, z, 0.35, 0.58, 8, roof, { top: 0 });
+    m.box(x, h * 0.6, z + 0.26, 0.1, 0.2, 0.05, '#ffd98a', 0.9);
+  }
+  const top = tall ? 1.95 : 1.5;
+  m.box(0, 0, -0.16, 0.94, top, 0.8, stone).box(0, top, -0.16, 1.06, 0.1, 0.92, dark);
+  for (const x of [-0.17, 0.17]) m.box(x, top - 0.42, 0.25, 0.13, 0.25, 0.04, '#ffd98a', 0.95);
+  m.drum(0, top + 0.1, -0.16, 0.66, 0.66, 4, roof, { top: 0, turn: Math.PI / 4 });
+  m.box(0, top + 0.7, -0.16, 0.05, 0.42, 0.05, '#4a3550').box(0, top + 1.1, -0.16, 0.1, 0.09, 0.1, GOLD, 0.3);
+}
+
+// Level 5, or a completed colour set: the deed (in a set the middle one) carries a great castle.
 function castle(m, level, group, owner) {
   const [stone, dark, glow] = THEMES[group], roof = owner || '#6d6480';
   m.box(0, -0.1, 0, 2.3, 0.2, 1.9, dark);
@@ -643,11 +663,18 @@ export function buildLandmarks(track, tiles, land, mesh) {
   return lights;
 }
 
-// One property. `owner` is the owner's colour or null. `rise` (0..1): a castle on its way out of the ground.
-export function buildProperty(mesh, p, tile, level, owner, y, grow = 1, rise = null) {
+/** 0: none, 1: a castle, 2: a great one. `keep` is the tile that carries the castle of its region once the set is complete. */
+export function castleTier(state, tile, st, keep = -1) {
+  if (tile.type !== 'dungeon' || !st?.ownerId) return 0;
+  if (st.metrics?.fullSet && keep === tile.index) return 2;
+  return !state.settings?.castles || st.level < 3 ? 0 : st.level < 5 ? 1 : 2;
+}
+
+// One property. `owner` is the owner's colour or null. `tier`: 1 a castle, 2 a great one, `rise` (0..1) while it comes out of the ground.
+export function buildProperty(mesh, p, tile, level, owner, y, grow = 1, rise = 1, tier = 0) {
   const s = plotOf(p);
-  mesh.at(s.x, rise === null ? y : y - (1 - rise) * 4.2, s.z, s.yaw, rise === null ? grow * 1.18 : 1.16);
-  if (rise !== null) castle(mesh, level, tile.group, owner);
+  mesh.at(s.x, y - (1 - rise) * 4.2, s.z, s.yaw, grow * (tier ? 1.16 : 1.18));
+  if (tier) (tier > 1 ? castle : fort)(mesh, level, tile.group, owner);
   else if (tile.type === 'dungeon') lair(mesh, level, tile.group, owner);
   else if (tile.type === 'item') forge(mesh, level, owner);
   else camp(mesh, level, owner);

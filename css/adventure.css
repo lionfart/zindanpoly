@@ -801,6 +801,18 @@ button.worn-relic {padding:2px;cursor:pointer;color:#ffecb8}
 #door-status::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: #f0b84a; }
 #door-status[data-state=open]::before { background: #4fdc9a; }
 #door-status[data-state=failed]::before { background: #ff6b5e; }
+.seat-out { position: absolute; right: 3px; top: 3px; width: 30px; height: 30px; border: 0; border-radius: 7px; color: #ffb9ae; background: #45202b; font: 800 13px var(--font-ui); cursor: pointer; }
+.seat-out:hover { color: #fff; background: #8d3440; }
+.resume-row { display: grid; grid-template-columns: 1fr auto; gap: 7px; margin-bottom: 14px; }
+.resume-row[hidden], .autopilot-bar[hidden] { display: none; }
+.resume-row button { min-height: 46px; border: 1px solid #58b98f; border-radius: 6px; color: #dcffee; background: linear-gradient(#24614e, #174236); font: 700 16px var(--font-ui); cursor: pointer; box-shadow: 0 3px #0b0714; }
+.resume-row button:hover { filter: brightness(1.18); }
+.resume-row button:active { transform: translateY(2px); }
+#btn-resume { display: flex; align-items: center; justify-content: center; gap: 10px; }
+#btn-resume small { padding: 2px 7px; border-radius: 4px; background: #0b2a2199; font: 700 13px var(--font-ui); }
+#btn-resume-drop { width: 46px; border-color: #62577f; color: #cfc3ea; background: linear-gradient(#372b51, #201935); }
+.autopilot-bar { position: fixed; z-index: 70; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 16px); min-height: 48px; padding: 6px 7px 6px 14px; color: #e6f3ff; background: #14233af5; border: 2px solid #6db4ff; border-radius: 12px; box-shadow: 0 10px 30px #000a; font: 700 15px var(--font-ui); cursor: pointer; animation: coachIn .3s ease-out; }
+.autopilot-bar b { padding: 7px 12px; border-radius: 8px; color: #0c1c30; background: #8cc8ff; }
 .hand { margin-top: 12px; color: #cfc3ea; font: 500 13px/1.4 var(--font-ui); }
 .hand summary { cursor: pointer; padding: 6px 0; }
 .hand p { margin: 4px 0 9px; }

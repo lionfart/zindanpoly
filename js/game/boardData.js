@@ -23,7 +23,7 @@ const HERO_CLASSES = {
     maxHp: 95,
     escapeBonus: 0,
     passiveName: 'Arkana Hakimiyeti',
-    passiveDesc: 'Oyuna +2 fazladan Büyü/Köstek kartıyla başlar. Kullandığı iksir ve büyü kartları +2 ekstra etki verir.'
+    passiveDesc: 'Oyuna 1 fazla kartla başlar. Kullandığı iksir ve büyü kartları +2 ekstra etki verir.'
   },
   rogue: {
     id: 'rogue',
@@ -43,7 +43,7 @@ const HERO_CLASSES = {
     title: 'Güneş Tapınağı Muhafızı',
     sprite: 'hero_paladin',
     color: '#ffd73c',
-    basePower: 3,
+    basePower: 4,
     maxHp: 110,
     escapeBonus: 0,
     passiveName: 'Kutsal İttifak',

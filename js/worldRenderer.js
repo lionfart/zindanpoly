@@ -1,5 +1,6 @@
 import {placePawns, pawnAt, drawPawn, drawTether} from './boardPlayers.js';
 import {World3D} from './world3d/world.js';
+import {castleTier} from './world3d/build.js';
 import {paintRelicCast} from './relicMotion.js';
 import {activeCompanion} from './companionArt.js';
 import {summonMark} from './companionMotion.js';
@@ -297,6 +298,7 @@ export class ZindanVisualEngine {
       this.battle.lastSeq = newState?.lastCombatRound?.seq || 0;
       this.battle.queue = [];
       this.lastSetSeq = newState?.lastSet?.seq || 0;
+      this.lastCastleSeq = newState?.lastCastle?.seq || 0;
       this.festival = null;
       this.cineSnap = this.finishingCombat = null;
       this.combatFocus = 0;
@@ -383,6 +385,10 @@ export class ZindanVisualEngine {
     if (newState.lastSet && newState.lastSet.seq !== this.lastSetSeq) {
       this.lastSetSeq = newState.lastSet.seq;
       this.celebrateSet(newState.lastSet, Boolean(prevState?.activeCombat));
+    }
+    if (newState.lastCastle && newState.lastCastle.seq !== this.lastCastleSeq) {
+      this.lastCastleSeq = newState.lastCastle.seq;
+      this.celebrateCastle(newState.lastCastle, newState);
     }
 
     // Trigger animated banner & FX when an Unknown Mystery Event appears or resolves!
@@ -515,6 +521,20 @@ export class ZindanVisualEngine {
     });
     tiles.forEach((i, j) => this.later((afterFight ? 0.8 : 0.4) + j * 0.22, () => { w.beam(i, owner.color, 1.5, 1.2); w.coins(i, 9); }));
     this.later(afterFight ? 2.2 : 1.8, () => { w.shake = 1; w.burst(w.keeps[set.group], '#ffd54a', 30, 1.2); w.coins(w.keeps[set.group], 22); });
+  }
+
+  // A deed has become a castle: the same look around it, a little shorter.
+  celebrateCastle({ playerId, tileIndex: i, great }, state) {
+    const owner = state.players.find((p) => p.id === playerId), w = this.world;
+    if (!owner) return;
+    this.boardMoment = null;
+    const banner = { title: `🏰 ${owner.name.replace(/ \(Bot\)$/, '')} ${great ? 'büyük kale' : 'kale'} kurdu`, subtitle: `Haraç artık ${state.boardState[i].metrics.toll}G`, color: owner.color, age: 0, maxAge: 2.4 };
+    if (!w) { this.activeBanner = banner; return; }
+    // somebody already rolling or walking keeps the camera
+    if (!this.dice3D.rolling && !this.travelling) this.festival = { i, start: this.time };
+    this.activeBanner = banner;
+    window.retroAudio?.setDone?.();
+    this.later(1.5, () => { w.shake = 0.8; w.burst(i, '#ffd54a', 30, 1.2); w.coins(i, great ? 22 : 12); });
   }
 
   // Two fighters alone stand closer together on a tall screen, so the camera can come nearer.
@@ -905,6 +925,7 @@ export class ZindanVisualEngine {
   triggerDiceRollAnim(opts = {}) {
     const d = this.dice3D;
     if (d.fly >= 0 && (d.rolling || d.fly < d.holdUntil)) return; // already on screen: never restart
+    this.festival = null; // whoever rolls wants to see the dice, not the end of a celebration
     d.start1 = d.disp1;
     d.start2 = d.disp2;
     d.rolling = true;
@@ -1455,6 +1476,15 @@ export class ZindanVisualEngine {
       const r = 6.6 * ratio * grow;
       ctx.fillStyle = '#100d23';
       ctx.beginPath(); ctx.arc(pt.sx, pt.sy, r + 1.4 * ratio, 0, 7); ctx.fill();
+      const keep = castleTier(s, this.config.boardTiles[t.i], st);
+      if (keep) { // battlements on top of the disc
+        const u = r / 3.1;
+        ctx.fillStyle = '#100d23';
+        ctx.fillRect(pt.sx - u * 3.4, pt.sy - r - u * 2.4, u * 6.8, u * 4);
+        ctx.fillStyle = keep > 1 ? '#ffd23d' : '#fff1c9';
+        for (const j of [-1, 0, 1]) ctx.fillRect(pt.sx + j * u * 2.2 - u * 0.75, pt.sy - r - u * 1.7, u * 1.5, u * 2);
+        ctx.fillRect(pt.sx - u * 2.95, pt.sy - r - u * 0.5, u * 5.9, u * 1.6);
+      }
       ctx.fillStyle = color;
       ctx.beginPath(); ctx.arc(pt.sx, pt.sy, r, 0, 7); ctx.fill();
       ctx.font = `800 ${Math.round(9.5 * ratio * grow)}px "Chakra Petch", system-ui, sans-serif`;

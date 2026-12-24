@@ -93,6 +93,68 @@ function clearSession() {
   } catch (e) {}
 }
 
+// A guest's place outlives the tab: the same code leads back to the same hero, even in a running match.
+const SEATS_KEY = 'zindanpoly.seats';
+function keptSeats() {
+  try { return JSON.parse(localStorage.getItem(SEATS_KEY)) || []; } catch { return []; }
+}
+function keepSeat({ roomId, playerId, token }, keep = true) {
+  const list = keptSeats().filter((s) => s.roomId !== roomId);
+  if (keep) list.unshift({ roomId, playerId, token, at: Date.now() });
+  try { localStorage.setItem(SEATS_KEY, JSON.stringify(list.slice(0, 5))); } catch { /* private browser */ }
+}
+const forgetSeat = (roomId) => keepSeat({ roomId }, false);
+
+// A match left behind by a closed tab: our own, or a seat in the room of a friend.
+const SEAT_FRESH_MS = 3 * 3600 * 1000;
+let RESUME = null; // { roomId, own }
+async function offerResume() {
+  const row = document.getElementById('resume-row');
+  RESUME = null;
+  row.hidden = true;
+  if (STATE || loadSession()) return;
+  const own = await socket.unfinished(), seat = keptSeats().find((s) => Date.now() - s.at < SEAT_FRESH_MS);
+  if (STATE || loadSession() || !(own || seat)) return;
+  const mine = own && !(seat?.at > own.at);
+  RESUME = { roomId: (mine ? own : seat).roomId, own: Boolean(mine) };
+  row.querySelector('b').textContent = mine ? 'Maça devam et' : 'Odana geri dön';
+  row.querySelector('small').textContent = mine ? `Tur ${own.round} · Sv. ${own.level}` : seat.roomId;
+  row.hidden = false;
+}
+function setupResume() {
+  document.getElementById('btn-resume').onclick = () => {
+    if (!RESUME) return;
+    window.retroAudio.playBuy();
+    if (!RESUME.own) {
+      document.getElementById('join-code-input').value = RESUME.roomId;
+      document.getElementById('room-browser').showModal();
+      return document.getElementById('btn-join-code').click();
+    }
+    socket.emit('resume_match', {}, (res) => {
+      if (!res?.ok) { showToast(res?.error || 'Kayıtlı oyun açılamadı.'); return offerResume(); }
+      MY_PLAYER_ID = res.playerId;
+      saveSession(res);
+    });
+  };
+  document.getElementById('btn-resume-drop').onclick = () => {
+    if (RESUME?.own) socket.discard(RESUME.roomId);
+    else if (RESUME) forgetSeat(RESUME.roomId);
+    window.retroAudio.playStep();
+    offerResume();
+  };
+  offerResume();
+}
+
+// While a bot minds my hero any touch anywhere takes it back.
+const autopilotBar = document.getElementById('autopilot-bar');
+let hereAt = 0;
+function imHere() {
+  if (autopilotBar.hidden || Date.now() - hereAt < 800) return;
+  hereAt = Date.now();
+  socket.emit('im_here', {}, errToast);
+}
+for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, imHere, true);
+
 function showToast(message, kind) {
   let box = document.getElementById('toast-stack');
   if (!box) {
@@ -159,6 +221,8 @@ function returnToLobby() {
   roomCodeBadge.style.display = 'none';
   const vm = document.getElementById('victory-modal');
   if (vm) vm.style.display = 'none';
+  autopilotBar.hidden = true;
+  offerResume();
 }
 
 // DOM Elements
@@ -418,6 +482,7 @@ function initApp() {
   setupWardrobe();
   setupTableRules();
   setupEventListeners();
+  setupResume();
 }
 
 function renderClassSelector() {
@@ -612,6 +677,13 @@ function setupEventListeners() {
     socket.emit('add_hotseat_player', { playerName: name, heroClass: unused }, errToast);
   });
 
+  waitingSeatsGrid.addEventListener('click', (e) => {
+    const out = e.target.closest('[data-out]');
+    if (!out) return;
+    window.retroAudio.playStep();
+    socket.emit('remove_player', { playerId: out.dataset.out }, errToast);
+  });
+
   document.getElementById('btn-start-match').addEventListener('click', () => {
     socket.emit('start_game', {}, (res) => {
       if (res && res.error) showToast(res.error);
@@ -656,12 +728,13 @@ function joinRoom(code) {
   JOINING = true;
   showJoining(code ? 'Kurucu aranıyor… Kurucunun oyunu açık tutması gerekir.' : 'Bağlanıldı, odaya giriliyor…');
   const playerName = playerNameInput.value.trim() || 'Maceracı';
-  socket.emit('join_room', { roomId: code, playerName, heroClass: SELECTED_CLASS, look: PROFILE.look }, (res) => {
+  socket.emit('join_room', { roomId: code, playerName, heroClass: SELECTED_CLASS, look: PROFILE.look, seat: keptSeats().find((s) => s.roomId === code) }, (res) => {
     JOINING = false;
     if (!res?.ok) return showJoining(res?.error || 'Odaya girilemedi.', true);
     showJoining('');
     MY_PLAYER_ID = res.playerId;
     saveSession(res);
+    keepSeat(res);
     window.retroAudio.playBuy();
   });
 }
@@ -733,6 +806,7 @@ function setupInvite() {
     } catch { /* closed the share sheet */ }
   };
   document.getElementById('btn-leave-room').onclick = async () => {
+    if (STATE) forgetSeat(STATE.roomId);
     clearSession();
     await socket.leave();
     returnToLobby();
@@ -825,7 +899,7 @@ socket.on('connect', () => {
       if (HAD_GAME_ON_SCREEN || STATE) {
         HAD_GAME_ON_SCREEN = false;
         returnToLobby();
-      }
+      } else offerResume();
       offerInvite();
     }
   });
@@ -835,6 +909,8 @@ socket.on('disconnect', () => setConnBanner(true));
 socket.on('reached', () => setConnBanner(false));
 
 socket.on('room_closed', (info) => {
+  const lost = loadSession()?.roomId;
+  if (!info?.lost) forgetSeat(lost); // closed on purpose: there is nothing to come back to
   clearSession();
   setConnBanner(false);
   if (STATE?.status === 'finished') return; // let everyone look at the final table
@@ -852,6 +928,8 @@ socket.on('game_state', (newState) => {
     closeDeedDialog();
   }
   JOINING = false;
+  autopilotBar.hidden = newState.status !== 'playing' || !newState.players.some((p) => p.autopilot && newState.myPlayerIds.includes(p.id));
+  if (newState.status === 'finished') forgetSeat(newState.roomId);
   document.getElementById('room-browser').close();
   lobbyScreen.classList.toggle('waiting', newState.status === 'lobby');
   document.body.classList.toggle('in-combat', Boolean(newState.activeCombat));
@@ -1271,7 +1349,7 @@ function syncAutoEnd() {
   const cur = STATE && STATE.players[STATE.turnIndex];
   const mine = cur && !cur.isBot && getMyIds().includes(cur.id);
   const eligible = STATE && STATE.status === 'playing' && STATE.phase === 'POST_ACTION' && mine &&
-    !visualEngine?.travelling && !STATE.conquest && !STATE.finalRound && !STATE.pendingTrade &&
+    !visualEngine?.travelling && !STATE.conquest && !STATE.finalRound && !(STATE.pendingTrade && (isMine(STATE.pendingTrade.sellerId) || isMine(STATE.pendingTrade.buyerId))) &&
     !cardTray.dataset.open && !document.querySelector('#card-inspect[open],.deed-dialog[open]') && AUTO_END.cancelledKey !== key;
   if (!eligible) {
     if (AUTO_END.key) clearAutoEnd();
@@ -1285,9 +1363,9 @@ function syncAutoEnd() {
     const upgradeHere = STATE.boardState[cur.position]?.ownerId===cur.id && !cur.upgradedThisTurn &&
       STATE.boardState[cur.position].metrics?.next && cur.gold>=STATE.boardState[cur.position].metrics.upgradeCost;
     AUTO_END.ms = Math.max(upgradeHere ? 4200 : document.querySelector('.hcard.usable') ? 3600 : 1850, justWon ? finalBlowMs(STATE) + 3300 : 0,
-      STATE.lastSet ? STATE.lastSet.at + 3400 - STATE.serverNow : 0);
+      Math.max(STATE.lastSet?.at || 0, STATE.lastCastle?.at || 0) + 3400 - STATE.serverNow);
     AUTO_END.timer = setTimeout(() => {
-      if (autoEndKey() === key && STATE.phase === 'POST_ACTION' && AUTO_END.cancelledKey !== key) window.triggerEndTurn();
+      if (autoEndKey() === key && STATE.phase === 'POST_ACTION' && AUTO_END.cancelledKey !== key) window.triggerEndTurn(true);
       clearAutoEnd();
     }, AUTO_END.ms);
   }
@@ -1337,6 +1415,7 @@ function renderWaitingRoom() {
         <img src="${spriteSrc(p.sprite, 104)}" class="pixel-art" style="width:52px; height:52px;" />
         <div class="seat-name">${p.id === STATE.hostId ? '👑 ' : ''}${escapeHtml(p.name)}${p.connected === false ? ' <span title="Bağlantı koptu">🔌</span>' : ''}</div>
         <div class="seat-class">${escapeHtml(p.className)} ${p.isBot ? '🤖' : '👤'}${p.autopilot ? ' <span title="Otomatik pilot">🤖</span>' : ''}</div>
+        ${host && p.id !== STATE.hostId ? `<button class="seat-out" data-out="${escapeHtml(p.id)}" aria-label="${escapeHtml(p.name)} oyuncusunu çıkar">✕</button>` : ''}
       `;
     } else {
       div.className = 'waiting-seat';
@@ -1619,6 +1698,10 @@ function costHint(price, gold) {
   return gold >= price ? `${gold-price}G kalır` : `${price-gold}G eksik`;
 }
 
+// The next level turns this dungeon into a castle
+const makesCastle = (tile,level) => Boolean(STATE.settings?.castles && tile.type==='dungeon' && (level===2 || level===4));
+const upgradeLabel = (tile,m) => `${makesCastle(tile,m.level) ? '🏰 '+(m.level===4?'Büyük kale':'Kale kur') : 'Geliştir'} · ${m.upgradeCost}G`;
+
 function propertyActions(tile,me) {
   const m = STATE.boardState[tile.index].metrics;
   const manage = canManageProperty(me);
@@ -1626,7 +1709,7 @@ function propertyActions(tile,me) {
   const short = me.gold < m.upgradeCost;
   return `<div class="deed-actions">
     ${canUpgrade ? `<button class="deed-btn positive" onclick="upgradeTile(${tile.index})" ${short?'disabled':''}>
-      Geliştir · ${m.upgradeCost}G <small>${costHint(m.upgradeCost,me.gold)}</small>
+      ${upgradeLabel(tile,m)} <small>${costHint(m.upgradeCost,me.gold)}</small>
     </button>` : ''}
     ${manage ? `<button class="deed-btn sell" onclick="sellTile(${tile.index})">Sat · ${m.sellValue}G</button>` : ''}
   </div>`;
@@ -1955,7 +2038,7 @@ function propertyDecision(choice, me) {
   }
   if (choice.type==='own_property') {
     return frame(propertyIncome(tile,m,true),
-      button('upgrade',`Geliştir · ${m.upgradeCost}G`,costHint(m.upgradeCost,me.gold),'positive',true,me.gold<m.upgradeCost)+pass,
+      button('upgrade',upgradeLabel(tile,m),costHint(m.upgradeCost,me.gold),'positive',true,me.gold<m.upgradeCost)+pass,
       `<small>Seviye ${m.level} → ${m.level+1}</small>`);
   }
 }
@@ -2267,7 +2350,7 @@ function buzz(pattern) {
 
 // Reuse the board artwork for DOM portraits and item tiles.
 function spriteSrc(kind, size = 64, focus = 'full') {
-  return relicURL(kind) || chibiPortraitURL(kind, size, focus) || `/assets/sprites/${kind}.png`;
+  return relicURL(kind) || chibiPortraitURL(kind, size, focus) || `assets/sprites/${kind}.png`; // relative: the site lives in a subfolder
 }
 
 function stripTags(v) {
@@ -2632,9 +2715,9 @@ window.toggleAutoEquip = enabled => socket.emit('auto_equip',{actorId:getEffecti
   }
 });
 
-window.triggerEndTurn = function () {
+window.triggerEndTurn = function (auto = false) {
   window.retroAudio.playStep();
-  socket.emit('end_turn', { actorId: getEffectiveActorId() }, errToast);
+  socket.emit('end_turn', { actorId: getEffectiveActorId(), auto }, errToast);
 };
 
 window.respondToTrade = function (accept) {

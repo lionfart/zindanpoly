@@ -6,6 +6,7 @@ const ROOM_SETTINGS = {
   dragonPhases: { icon: '🐉', name: 'Evreli ejderha', desc: 'Final üç evrede oynanır ve 10 tur sürer.' },
   auctions: { icon: '🔨', name: 'Açık artırma', desc: 'İki turda bir sahipsiz bir tapu için herkes gizli teklif verir.' },
   botTrades: { icon: '🤝', name: 'Bot takası', desc: 'Botlar setlerini tamamlamak için tapu alır ve takas önerir.' },
+  castles: { icon: '🏰', name: 'Kaleler', desc: 'Zindanın 3. seviyede kaleye, 5. seviyede büyük kaleye dönüşür. Haraç 2 ve 2,5 katına çıkar.' },
   omens: { icon: '🌕', name: 'Dünya olayları', desc: 'Üç turda bir, bir tur süren özel bir olay başlar.' }
 };
 

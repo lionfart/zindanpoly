@@ -20,6 +20,8 @@ dialog.party-panel { position: fixed; inset: 0; margin: auto; height: fit-conten
   /* Safari zooms into a field with smaller text and stays there */
   input.pixel-input, select.pixel-input, .party-panel .pixel-input, .deed-dialog select, #chat-input { font-size: 16px !important; }
   body.in-game { touch-action: pan-x pan-y; }
+  /* no room for the code in the top row of a running match, and whoever drops out comes back without it */
+  .in-game .room-badge { display: none !important; }
 
   /* the face stays visible: marks sit on the corners of the portrait */
   .hero-mini-avatar { width: 28px; height: 28px; flex: none; }
@@ -127,6 +129,7 @@ dialog.party-panel { position: fixed; inset: 0; margin: auto; height: fit-conten
   .seat-name { margin: 0; align-self: end; line-height: 1.15; }
   .seat-class { align-self: start; }
   .waiting-seat:not(.filled) { grid-template-rows: 1fr; }
+  .waiting-seat:has(.seat-out) { padding-right: 34px; }
 
   /* loot: up to five cards side by side inside the screen */
   .lr-cards:has(.lr-slot:nth-child(4)) .lr-slot { --ss: 0.68; --sx: min(80px, calc((100vw - 92px) / 4)); }
@@ -166,6 +169,8 @@ dialog.party-panel { position: fixed; inset: 0; margin: auto; height: fit-conten
   .waiting-players-grid { gap: 7px; margin: 10px 0; }
   .waiting-seat { padding: 6px 3px; font-size: 12px; overflow-wrap: break-word; }
   .waiting-seat img { width: 40px !important; height: 40px !important; }
+  .resume-row { margin-bottom: 9px; }
+  .autopilot-bar { bottom: calc(64px + env(safe-area-inset-bottom)); }
 
   /* one row on top; under it the bag on the left and the decision on the right */
   body.in-game .hud-layer { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: 6px; padding: 6px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); }

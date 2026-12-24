@@ -6,7 +6,9 @@ import { openDoor, knock } from './rendezvous.js';
 import { makeOffer, takeOffer, canConnect } from './peer.js';
 import { stateSender, stateReader, harmless } from './wire.js';
 
-const SAVE_KEY = 'zindanpoly.room';
+const SAVE_KEY = 'zindanpoly.room'; // for a reload of this tab
+const LAST_KEY = 'zindanpoly.match'; // the running match, for a tab that was closed
+const LAST_MS = 3 * 24 * 3600 * 1000;
 const FROM_GUEST = 100 * 1024, FROM_HOST = 4 * 1024 * 1024; // the most characters one message may have
 const JOIN_MS = 40 * 1000; // looking for a room
 const RETURN_MS = 150 * 1000; // looking for a host who was here a moment ago
@@ -15,13 +17,14 @@ const TRIES = 3;
 const NOT_FOUND = 'Oda bulunamadı. Kodu ve kurucunun oyunu açık tuttuğunu kontrol et.';
 const NO_PATH = 'Kurucu bulundu ama iki cihaz doğrudan bağlanamadı. Aynı Wi‑Fi’yi veya başka bir ağı deneyin.';
 
+const write = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* private browser or full */ } };
 const copy = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
 export function createLink() {
   const listeners = new Map();
   let room = null, door = null; // this page runs the room …
   let channel = null, code = '', calls = new Map(), read = stateReader(); // … or is a guest in someone else's
-  let search = null, saving = null, wakeLock = null, playing = false, lastCall = 0;
+  let search = null, saving = null, keeping = null, letGo = null, wakeLock = null, playing = false, lastCall = 0;
 
   const fire = (event, data) => { for (const fn of listeners.get(event) || []) fn(data); };
 
@@ -45,8 +48,17 @@ export function createLink() {
     if (!room || room.closed) return;
     try { sessionStorage.setItem(SAVE_KEY, JSON.stringify(room.snapshot())); } catch { /* private browser or full */ }
   }
+  // Written less often: it is only needed when the tab is gone, and hiding or closing it writes at once.
+  function keep() {
+    clearTimeout(keeping);
+    keeping = null;
+    if (!room || room.closed || room.engine.status === 'lobby') return;
+    if (room.engine.status === 'playing') write(LAST_KEY, room.snapshot());
+    else forgetMatch(room.id);
+  }
   const changed = () => {
     saving ??= setTimeout(save, 250);
+    keeping ??= setTimeout(keep, 2000);
     // Nobody can join a running match. Without guests there is no one to wait for either: stop listening.
     if (door && room?.engine.status !== 'lobby' && ![...room.seats.values()].some((s) => s.connId !== own.id)) {
       door.close();
@@ -56,6 +68,8 @@ export function createLink() {
 
   async function openRoom(r) {
     room = r;
+    // Only one tab runs a match. The browser frees the lock the moment that tab is gone.
+    navigator.locks?.request('zindanpoly.' + r.id, () => (room === r ? new Promise((free) => { letGo = free; }) : null));
     if (!room.online) return;
     fire('door', 0);
     try {
@@ -103,11 +117,18 @@ export function createLink() {
     door?.close();
     door = null;
     clearTimeout(saving);
-    saving = null;
+    clearTimeout(keeping);
+    saving = keeping = null;
+    letGo?.();
+    letGo = null;
+    if (r) forgetMatch(r.id);
     r?.conns.delete(own.id); // our own screen knows already
     r?.close(reason);
     try { sessionStorage.removeItem(SAVE_KEY); } catch { /* private browser */ }
   }
+
+  const lastMatch = () => { try { return JSON.parse(localStorage.getItem(LAST_KEY)); } catch { return null; } };
+  function forgetMatch(id) { if (lastMatch()?.id === id) try { localStorage.removeItem(LAST_KEY); } catch { /* private browser */ } }
 
   function saved(roomId) {
     try {
@@ -136,8 +157,8 @@ export function createLink() {
       calls.forEach((cb) => cb({ error: 'Bağlantı koptu.' }));
       fire('disconnect');
       // The host may be reloading or have the phone locked: keep knocking for a while.
-      if (!code) return fire('room_closed', { reason: 'Kurucuyla bağlantı koptu.' });
-      reach(code, RETURN_MS).then(() => fire('connect'), (err) => err && fire('room_closed', { reason: 'Kurucuya ulaşılamadı. ' + err.message }));
+      if (!code) return fire('room_closed', { lost: true, reason: 'Kurucuyla bağlantı koptu.' });
+      reach(code, RETURN_MS).then(() => fire('connect'), (err) => err && fire('room_closed', { lost: true, reason: 'Kurucuya ulaşılamadı. ' + err.message }));
     };
   }
   function forget() {
@@ -224,17 +245,7 @@ export function createLink() {
     if (channel) return call('rejoin_room', payload, cb);
     if (room) return room.receive(own, 'rejoin_room', payload, cb);
     const data = saved(payload.roomId);
-    if (data) {
-      const r = Room.restore(data, { onChange: changed });
-      if (!r) return cb?.({ error: 'Kayıtlı oyun açılamadı.' });
-      r.attach(own);
-      openRoom(r);
-      return r.receive(own, 'rejoin_room', payload, (res) => {
-        if (res?.error) dropRoom();
-        else r.continueFlow();
-        queueMicrotask(() => cb?.(res));
-      });
-    }
+    if (data) return reopen(data, payload, cb);
     const target = normaliseCode(payload.roomId);
     if (!target) return cb?.({ error: 'Önceki oyun artık açık değil.' });
     try {
@@ -245,6 +256,27 @@ export function createLink() {
     } catch (err) {
       if (err) cb?.({ error: err.message });
     }
+  }
+
+  /** Our own room goes on from its saved state. */
+  function reopen(data, payload, cb) {
+    const r = Room.restore(data, { onChange: changed });
+    if (!r) return cb?.({ error: 'Kayıtlı oyun açılamadı.' });
+    r.attach(own);
+    openRoom(r);
+    r.receive(own, 'rejoin_room', payload, (res) => {
+      if (res?.error) dropRoom();
+      else r.continueFlow();
+      queueMicrotask(() => cb?.(res));
+    });
+  }
+
+  // The tab with the match was closed: its last state is still in this browser.
+  function resume(cb) {
+    const data = lastMatch(), seat = data?.seats?.find(([id]) => id === data.hostId)?.[1];
+    if (!seat) return cb?.({ error: 'Kayıtlı oyun açılamadı.' });
+    leave();
+    reopen(data, { playerId: data.hostId, token: seat.token }, cb);
   }
 
   function leave(reason = 'Kurucu odayı kapattı.') {
@@ -266,9 +298,13 @@ export function createLink() {
       } else if (!playing && wakeLock) await wakeLock.release();
     } catch { /* not allowed right now */ }
   }
-  document.addEventListener('visibilitychange', keepAwake);
+  document.addEventListener('visibilitychange', () => {
+    keepAwake();
+    if (document.visibilityState === 'hidden') keep(); // a phone may drop the page without another word
+  });
   addEventListener('pagehide', () => {
     save();
+    keep();
     channel?.pc.close(); // tells the other side at once
     for (const conn of room?.conns.values() || []) if (conn !== own) conn.bye?.();
   });
@@ -282,6 +318,7 @@ export function createLink() {
       if (event === 'create_room') create(payload, cb);
       else if (event === 'join_room') join(payload, cb);
       else if (event === 'rejoin_room') rejoin(payload, cb);
+      else if (event === 'resume_match') resume(cb);
       else if (room) room.receive(own, event, copy(payload), cb && ((res) => { const r = copy(res); queueMicrotask(() => cb(r)); }));
       else if (channel) call(event, payload, cb);
       else cb?.({ error: 'Bağlantı yeniden kuruluyor…' });
@@ -303,6 +340,16 @@ export function createLink() {
       await new Promise((r) => setTimeout(r, 120));
     },
     cancelSearch() { search?.abort(); },
+    /** A match of ours whose tab was closed: { roomId, round, level, at }, or null. */
+    async unfinished() {
+      const data = lastMatch();
+      if (room || data?.v !== 1 || !(Date.now() - data.savedAt < LAST_MS)) return null;
+      const free = !navigator.locks || await navigator.locks.request('zindanpoly.' + data.id, { ifAvailable: true }, (lock) => Boolean(lock));
+      const { round, players } = data.engine;
+      return free ? { roomId: data.id, round, level: players.find((p) => p.id === data.hostId)?.level, at: data.savedAt } : null;
+    },
+    /** The player does not want it any more. */
+    discard: forgetMatch,
     get isHost() { return Boolean(room); },
     /** For looking inside a running match from the console and in tests. */
     get room() { return room; },

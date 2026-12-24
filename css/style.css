@@ -329,6 +329,7 @@ img.pixel-art,
 }
 
 .waiting-seat {
+  position: relative;
   background: #140f21;
   border: 2px dashed var(--border-stone);
   border-radius: 6px;

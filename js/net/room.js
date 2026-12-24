@@ -14,6 +14,7 @@ const BOT_STEP_DELAY_MS = 320;
 const COMBAT_SLACK_MS = 15 * 1000; // after the combat negotiation window -> auto resolve
 const ESCAPE_TIMEOUT_MS = 20 * 1000; // COMBAT_ESCAPE -> auto roll escape
 const TURN_TIMEOUT_MS = 120 * 1000; // idle PRE_ROLL/TILE_CHOICE/POST_ACTION
+const IDLE_LIMIT = 2; // deadlines missed in a row before a bot plays on, if other people are waiting
 const CHAT_RATE_MAX = 5;
 const CHAT_RATE_WINDOW_MS = 5000;
 const EMOTES = ['laugh', 'angry', 'wow', 'thanks', 'cry', 'devil'];
@@ -53,6 +54,7 @@ export class Room {
     this.hostId = null; // the player on the device that runs the room
     this.seats = new Map(); // playerId -> { token, connId, connected } (people only; tokens never leave this object)
     this.graceTimers = new Map(); // connId -> timer
+    this.idle = new Map(); // playerId -> deadlines missed in a row
     this.deadline = null;
     this.deadlineFiredKey = null;
     this.closed = false;
@@ -192,12 +194,17 @@ export class Room {
     return Boolean(p && !p.isBot && this.isPlayerConnected(p));
   }
 
-  /** People currently played from this connection. */
-  ownedPlayers(connId) {
+  /** Everybody whose seat belongs to this connection, also while a bot plays on for them. */
+  seatedPlayers(connId) {
     return this.engine.players.filter((p) => {
       const seat = this.seats.get(p.id);
-      return !p.isBot && Boolean(seat?.connected && seat.connId === connId);
+      return Boolean(seat?.connected && seat.connId === connId);
     });
+  }
+
+  /** People currently played from this connection. */
+  ownedPlayers(connId) {
+    return this.seatedPlayers(connId).filter((p) => !p.isBot);
   }
 
   /** The acting player must belong to the calling connection. No actorId: whoever is on turn, else the first one. */
@@ -235,17 +242,22 @@ export class Room {
 
   /** Switch every still-disconnected player of a lost connection to autopilot and unblock the game. */
   activateAutopilot(connId) {
+    this.takeOver([...this.seats].filter(([, seat]) => seat.connId === connId && !seat.connected).map(([id]) => id), 'geri dönmediği');
+  }
+
+  /** Bots play on for these people, so nobody has to wait for them. */
+  takeOver(ids, reason) {
     const engine = this.engine;
     if (engine.status !== 'playing') return;
     const taken = new Set();
-    this.seats.forEach((seat, id) => {
+    for (const id of ids) {
       const p = engine.getPlayerById(id);
-      if (seat.connId !== connId || seat.connected || !p || p.autopilot) return;
+      if (!p || p.autopilot) continue;
       p.isBot = true;
       p.autopilot = true;
       taken.add(id);
-      engine.addLog(`🤖 ${p.name} geri dönmediği için kahramanı otomatik pilota geçti.`, 'system');
-    });
+      engine.addLog(`🤖 ${p.name} ${reason} için kahramanı otomatik pilota geçti.`, 'system');
+    }
     if (!taken.size) return;
     // An offer aimed at an absent seller would hang forever: decline it.
     if (engine.pendingTrade && taken.has(engine.pendingTrade.sellerId)) engine.respondTrade(engine.pendingTrade.sellerId, false);
@@ -253,6 +265,34 @@ export class Room {
     const current = engine.getCurrentPlayer();
     if (current && taken.has(current.id)) this.kickBotTurn();
     else if (engine.phase === 'COMBAT_NEGOTIATION') this.kickCombat();
+  }
+
+  /** The person is here again: every move a bot still had planned for them is off. */
+  handBack(p) {
+    p.isBot = false;
+    p.autopilot = false;
+    BotAI.invalidatePlayer(this.engine, p.id);
+    this.engine.addLog(`🔌 ${p.name} geri döndü ve kahramanının kontrolünü otomatik pilottan devraldı!`, 'system');
+  }
+
+  /** Somebody touched this device: missed deadlines are forgotten and a hero minded by a bot is theirs again. */
+  wake(connId) {
+    let changed = false;
+    for (const p of this.seatedPlayers(connId)) {
+      this.idle.delete(p.id);
+      if (!p.autopilot) continue;
+      this.handBack(p);
+      changed = true;
+    }
+    if (changed) this.broadcast();
+  }
+
+  /** One more deadline went by without an answer. Alone at the table nobody is kept waiting, so nothing happens. */
+  missed(playerId) {
+    const n = (this.idle.get(playerId) || 0) + 1, { connId } = this.seats.get(playerId) || {};
+    this.idle.set(playerId, n);
+    const others = [...this.seats].some(([id, seat]) => seat.connId !== connId && this.isHumanInControl(this.engine.getPlayerById(id)));
+    if (n >= IDLE_LIMIT && others) this.takeOver([playerId], 'ekran başında olmadığı');
   }
 
   // ---------- state ----------
@@ -266,7 +306,7 @@ export class Room {
     }
     const base = this.engine.serialize(), isConnected = (p) => this.isPlayerConnected(p);
     for (const conn of this.conns.values()) {
-      const mine = new Set(this.ownedPlayers(conn.id).map((p) => p.id));
+      const mine = new Set(this.seatedPlayers(conn.id).map((p) => p.id));
       if (!mine.size) continue; // not seated yet
       conn.send('game_state', {
         ...buildStateForRecipient(base, mine, isConnected, this.hostId, { turnDeadlineAt: this.deadline ? this.deadline.at : null }),
@@ -311,6 +351,8 @@ export class Room {
 
   armDeadline() {
     const now = Date.now(), want = this.closed ? null : this.desiredDeadline(now);
+    // Only the very same situation is left alone. Losing to the dragon leads back to the end of the same turn.
+    if (want?.key !== this.deadlineFiredKey) this.deadlineFiredKey = null;
     if (this.deadline && want && this.deadline.key === want.key) return;
     this.clearDeadline();
     // Each situation acts at most once (a refused automatic move must not spin).
@@ -354,6 +396,7 @@ export class Room {
     } catch (err) {
       console.error(`[oda] süre sonu ${d.kind}`, err);
     }
+    this.missed(d.playerId);
     this.broadcast();
     this.continueFlow();
   }
@@ -401,10 +444,10 @@ export class Room {
 
   // ---------- requests ----------
 
-  /** Handles one message of a connection. Never throws and answers at most once. */
   /** Whether any room can answer this request. */
   static knows(event) { return Object.hasOwn(REQUESTS, event) || Object.hasOwn(ACTIONS, event); }
 
+  /** Handles one message of a connection. Never throws and answers at most once. */
   receive(conn, event, rawPayload, rawReply) {
     if (this.closed || this.conns.get(conn.id) !== conn) return;
     let replied = false;
@@ -415,6 +458,7 @@ export class Room {
     };
     const payload = isPlainObject(rawPayload) ? rawPayload : {};
     try {
+      if (payload.auto !== true && event !== 'leave_room') this.wake(conn.id); // the turn that ends by itself is no sign of life
       if (Object.hasOwn(REQUESTS, event)) REQUESTS[event](this, conn, payload, reply);
       else if (Object.hasOwn(ACTIONS, event)) this.act(conn, payload, reply, ...[].concat(ACTIONS[event]));
       else reply({ error: ERR.INTERNAL });
@@ -450,7 +494,13 @@ export class Room {
 
 const REQUESTS = {
   join_room(room, conn, payload, reply) {
-    if (room.ownedPlayers(conn.id).length) return reply({ error: ERR.ALREADY_IN_ROOM });
+    if (room.seatedPlayers(conn.id).length) return reply({ error: ERR.ALREADY_IN_ROOM });
+    // Somebody who closed the page and came back with the code gets their own hero again. A second tab in the waiting
+    // room is a new player, and the host's seat never leaves the host's page.
+    const ticket = isPlainObject(payload.seat) ? payload.seat : {}, own = room.seats.get(ticket.playerId);
+    if (own && ticket.playerId !== room.hostId && tokensEqual(own.token, ticket.token) && (!own.connected || room.engine.status !== 'lobby')) {
+      return REQUESTS.rejoin_room(room, conn, ticket, reply);
+    }
     if (room.engine.status !== 'lobby') return reply({ error: ERR.GAME_STARTED });
     if (room.engine.players.length >= 4) return reply({ error: ERR.ROOM_FULL });
     const id = 'p_' + shortId() + shortId();
@@ -470,7 +520,7 @@ const REQUESTS = {
       const stale = room.conns.get(old);
       if (stale) {
         room.conns.delete(old);
-        stale.send('room_closed', { roomId: room.id, reason: 'Bu kahramana başka bir bağlantıdan girildi.' });
+        stale.send('room_closed', { roomId: room.id, lost: true, reason: 'Bu kahramana başka bir bağlantıdan girildi.' });
       }
       clearTimeout(room.graceTimers.get(old));
       room.graceTimers.delete(old);
@@ -483,12 +533,9 @@ const REQUESTS = {
       const wasOffline = !s.connected;
       s.connId = conn.id;
       s.connected = true;
-      if (p.autopilot) {
-        p.isBot = false;
-        p.autopilot = false;
-        BotAI.invalidatePlayer(engine, p.id); // cancel every pending bot move made on their behalf
-        engine.addLog(`🔌 ${p.name} geri döndü ve kahramanının kontrolünü otomatik pilottan devraldı!`, 'system');
-      } else if (wasOffline && engine.status === 'playing' && id !== room.hostId) {
+      room.idle.delete(id);
+      if (p.autopilot) room.handBack(p);
+      else if (wasOffline && engine.status === 'playing' && id !== room.hostId) {
         engine.addLog(`🔌 ${p.name} yeniden bağlandı.`, 'system');
       }
     });
@@ -503,6 +550,25 @@ const REQUESTS = {
     clearTimeout(room.graceTimers.get(conn.id));
     room.graceTimers.delete(conn.id);
     room.giveUp(conn.id);
+  },
+
+  // The device says that somebody is there; receive() has already done the rest.
+  im_here(room, conn, payload, reply) { reply({ ok: true }); },
+
+  // The host clears a seat before the start: a bot added by mistake or somebody who should not be here.
+  remove_player(room, conn, { playerId }, reply) {
+    const error = room.lobbyError(conn), p = room.engine.getPlayerById(playerId);
+    if (error || !p || p.id === room.hostId) return reply({ error: error || ERR.INTERNAL });
+    const seat = room.seats.get(p.id), guest = seat && seat.connId !== conn.id && room.conns.get(seat.connId);
+    room.seats.delete(p.id);
+    room.engine.removePlayer(p.id);
+    if (guest) {
+      room.conns.delete(guest.id);
+      guest.send('room_closed', { roomId: room.id, reason: 'Kurucu seni odadan çıkardı.' });
+    }
+    room.hotseatMode = room.engine.sharedScreen = room.seatedPlayers(conn.id).length > 1;
+    room.broadcast();
+    reply({ ok: true });
   },
 
   room_settings(room, conn, payload, reply) {
