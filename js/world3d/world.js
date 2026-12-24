@@ -48,6 +48,7 @@ export class World3D {
     this.puffs = [];
     this.meteors = 0;
     this.shake = 0;
+    this.heroes = [];
     this.sizes = new Map(); // hero id → smoothed height
     this.slots = new Map(); // hero id → smoothed standing place
     this.builds = new Map(); // tile → { key, start }
@@ -550,6 +551,7 @@ export class World3D {
     this.enter('board');
     this.time += dt;
     this.resize(dt);
+    if (!this.targets.ms) return; // the screen is not laid out yet
     const goal = vectorMood(MOODS[this.moodName]), k = 1 - Math.exp(-dt * 1.7), m = this.mood;
     for (const n of Object.keys(goal)) m[n] = Array.isArray(goal[n]) ? mix3(m[n], goal[n], k) : mix(m[n], goal[n], k);
     this.updateStructures(state);
@@ -568,6 +570,7 @@ export class World3D {
     this.enter('arena');
     this.time += dt;
     this.resize(dt);
+    if (!this.targets.ms) return; // the screen is not laid out yet
     const goal = vectorMood(MOODS[view.finale ? 'blood' : this.moodName]), k = 1 - Math.exp(-dt * 3), m = this.mood;
     for (const n of Object.keys(goal)) m[n] = Array.isArray(goal[n]) ? mix3(m[n], goal[n], k) : mix(m[n], goal[n], k);
     if (this.arena?.key !== view.key) {

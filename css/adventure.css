@@ -788,3 +788,10 @@ button.worn-relic {padding:2px;cursor:pointer;color:#ffecb8}
 .hand textarea { display: block; width: 100%; margin: 8px 0; padding: 8px; resize: none; color: #fff; background: #110b1b; border: 1px solid #62577f; border-radius: 6px; font: 12px/1.35 monospace; word-break: break-all; }
 .hand-next { display: none; }
 .hand.made .hand-next { display: block; }
+
+/* a phone on its side has no room for a title bar above the player strip: its buttons stand on the left */
+@media (max-height: 500px) and (orientation: landscape) {
+  body.in-game .brand-title { display: none; }
+  body.in-game.world-3d .topbar, body.in-game .topbar { left: calc(8px + env(safe-area-inset-left)); right: auto; top: 50px; width: auto; height: auto; padding: 0; background: none !important; border: 0; }
+  body.in-game .topbar-controls { flex-direction: column; align-items: flex-start; gap: 6px; }
+}
