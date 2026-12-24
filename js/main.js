@@ -399,6 +399,7 @@ function initApp() {
         top: Math.max(0, top.getBoundingClientRect().bottom - board.top + 6) / board.height,
         bottom: (bottom.getBoundingClientRect().top - board.top - 12) / board.height
       };
+      emoteBox.style.setProperty('--under-hud', `${top.getBoundingClientRect().bottom - board.top}px`);
     });
     for (const el of [boardCanvas, top, bottom, ...obstacles]) if (el) arenaLayout.observe(el);
   }
@@ -498,6 +499,7 @@ function setupEventListeners() {
     btnCameraMode.textContent = next.icon;
     btnCameraMode.dataset.tip = next.name;
     btnCameraMode.setAttribute('aria-label', next.name);
+    document.body.classList.toggle('map-view', visualEngine.cameraMode === 'map');
   };
   btnCameraMode.addEventListener('click', () => {
     if (!visualEngine) return;
@@ -665,17 +667,51 @@ function joinRoom(code) {
 const APP = window.ZindanApp;
 const inviteLink = (code) => `${APP ? APP.publicUrl() : location.href.split('#')[0]}#oda=${code}`;
 
+// An invitation that arrived while a match is open waits here for an answer.
+let INVITED_TO = null;
+const inviteBar = document.getElementById('invite-bar');
+async function takeInvite(code) {
+  INVITED_TO = null;
+  clearSession();
+  await socket.leave();
+  history.replaceState(null, '', `${location.href.split('#')[0]}#oda=${code}`);
+  location.reload();
+}
+function offerInvite() {
+  const code = INVITED_TO, sess = loadSession();
+  inviteBar.hidden = true;
+  if (!code) return;
+  if (code === (STATE?.roomId ?? sess?.roomId)) INVITED_TO = null; // already in that room
+  else if (STATE?.status === 'finished') takeInvite(code);
+  else if (STATE) {
+    inviteBar.querySelector('strong').textContent = code;
+    inviteBar.hidden = false;
+  } else if (!sess) {
+    INVITED_TO = null;
+    showInvite(code);
+  }
+}
+inviteBar.onclick = (e) => {
+  const answer = e.target.closest('button')?.dataset.answer;
+  if (answer === 'go') takeInvite(INVITED_TO);
+  else if (answer) { INVITED_TO = null; inviteBar.hidden = true; }
+};
+
+function showInvite(code) {
+  document.getElementById('join-code-input').value = code;
+  const button = document.getElementById('btn-invited');
+  button.querySelector('small').textContent = code;
+  button.hidden = false;
+  document.getElementById('btn-quick-play').hidden = true;
+}
+
 function setupInvite() {
   const open = () => {
     const code = normaliseCode(location.hash);
     if (!location.hash.startsWith('#oda=') || !code) return;
     history.replaceState(null, '', location.href.split('#')[0]);
-    if (STATE || loadSession()) return;
-    document.getElementById('join-code-input').value = code;
-    const button = document.getElementById('btn-invited');
-    button.querySelector('small').textContent = code;
-    button.hidden = false;
-    document.getElementById('btn-quick-play').hidden = true;
+    INVITED_TO = code;
+    offerInvite();
   };
   open();
   addEventListener('hashchange', open);
@@ -786,6 +822,7 @@ socket.on('connect', () => {
         HAD_GAME_ON_SCREEN = false;
         returnToLobby();
       }
+      offerInvite();
     }
   });
 });
@@ -805,6 +842,7 @@ socket.on('room_closed', (info) => {
 socket.on('game_state', (newState) => {
   const prevState = STATE;
   STATE = newState;
+  if (INVITED_TO && prevState?.status !== newState.status) offerInvite();
   if (newState.status !== 'playing') {
     closeCardInspect();
     closeDeedDialog();

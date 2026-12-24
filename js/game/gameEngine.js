@@ -211,6 +211,14 @@ class GameEngine {
     return cards;
   }
 
+  // Two friends who both kept the suggested name still have to be told apart.
+  freeName(name) {
+    const taken = new Set(this.players.map((p) => p.name));
+    let free = name;
+    for (let i = 2; taken.has(free); i++) free = `${name} ${i}`;
+    return free;
+  }
+
   addPlayer({ id, name, heroClass = 'warrior', isBot = false, socketId = null, look = null }) {
     if (this.status !== 'lobby') return { error: 'Oyun zaten başladı.' };
     if (this.players.length >= 4) return { error: 'Oda dolu (Maksimum 4 oyuncu).' };
@@ -234,7 +242,7 @@ class GameEngine {
       id,
       socketId,
       look: worn,
-      name: name || cls.name,
+      name: this.freeName(name || cls.name),
       isBot,
       heroClass: chosenClass,
       className: cls.name,

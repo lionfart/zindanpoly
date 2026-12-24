@@ -752,6 +752,10 @@ button.worn-relic {padding:2px;cursor:pointer;color:#ffecb8}
 .coach button { flex: none; width: 28px; height: 28px; border: 0; border-radius: 8px; background: #0002; color: inherit; font-weight: 800; cursor: pointer; }
 @keyframes coachIn { from { opacity: 0; transform: translateY(10px); } }
 .emotes { position: absolute; left: 8px; top: 34%; z-index: 6; display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
+.invite-bar { position: fixed; z-index: 90; left: 50%; top: calc(8px + env(safe-area-inset-top)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 8px 10px; white-space: nowrap; color: #fff4d6; background: #1c1531f5; border: 2px solid #ffce5c; border-radius: 12px; box-shadow: 0 10px 30px #000a; }
+.invite-bar[hidden] { display: none; }
+/* the whole map is on show: keep off its left side */
+.map-view .emotes { left: auto; right: 8px; top: calc(var(--under-hud, 120px) + 4px); }
 .emotes button { width: 42px; height: 42px; font-size: 20px; border-radius: 12px; border: 1px solid #665582; background: #1c1531e6; cursor: pointer; }
 #emote-list { display: grid; gap: 6px; }
 .emote-pop { position: fixed; z-index: 60; transform: translateX(-50%); display: grid; justify-items: center; font-size: 40px; line-height: 1; pointer-events: none; animation: emotePop 2.3s ease-out both; }
