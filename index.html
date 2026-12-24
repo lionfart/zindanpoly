@@ -3,6 +3,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <script>
+    // A phone with a large display setting or page zoom reports a very narrow page. The game is then laid
+    // out for the smallest size it is made for, and the browser shrinks the result to fit the screen.
+    (function () {
+      var meta = document.querySelector('meta[name=viewport]'), plain = meta.content, narrow = false;
+      function fit() {
+        var w = document.documentElement.clientWidth || innerWidth, h = innerHeight;
+        if (!matchMedia('(pointer: coarse)').matches || !w || !h) return;
+        var need = w > h ? Math.max(600 / w, 270 / h) : 360 / w;
+        narrow = need > 1.01;
+        if (narrow) meta.content = 'width=' + Math.ceil(w * need) + ', user-scalable=no, viewport-fit=cover';
+      }
+      function turned() {
+        if (narrow) meta.content = plain;
+        setTimeout(fit, 250);
+      }
+      document.addEventListener('DOMContentLoaded', fit);
+      matchMedia('(orientation: portrait)').addEventListener('change', turned);
+    })();
+  </script>
   <meta name="theme-color" content="#140f21" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -21,9 +41,10 @@
   <link rel="icon" type="image/png" href="assets/icons/favicon.png" />
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
   <link rel="manifest" href="manifest.json" />
-  <script type="importmap">{"imports":{"./js/audio.js":"./js/audio.js?v=57cdeafc","./js/bg.js":"./js/bg.js?v=fa341bae","./js/boardArt.js":"./js/boardArt.js?v=191b5f8a","./js/boardMotion.js":"./js/boardMotion.js?v=59e70b65","./js/boardPlayers.js":"./js/boardPlayers.js?v=6546e63f","./js/cardFacts.js":"./js/cardFacts.js?v=9a465b12","./js/chars.js":"./js/chars.js?v=3324e9e9","./js/chibi.js":"./js/chibi.js?v=0a03faa9","./js/coach.js":"./js/coach.js?v=d30c3417","./js/combatMotion.js":"./js/combatMotion.js?v=26a198ea","./js/companionArt.js":"./js/companionArt.js?v=77ca36e7","./js/companionMotion.js":"./js/companionMotion.js?v=998385d9","./js/fx.js":"./js/fx.js?v=c24c1f77","./js/game/boardData.js":"./js/game/boardData.js?v=a16f5faa","./js/game/botAI.js":"./js/game/botAI.js?v=2f120ff0","./js/game/cardsData.js":"./js/game/cardsData.js?v=245fca7d","./js/game/gameEngine.js":"./js/game/gameEngine.js?v=bc7dcfb8","./js/game/looks.js":"./js/game/looks.js?v=73e15f45","./js/game/monsterRules.js":"./js/game/monsterRules.js?v=287e278f","./js/game/omens.js":"./js/game/omens.js?v=b542f731","./js/game/settings.js":"./js/game/settings.js?v=861692e1","./js/heroArt.js":"./js/heroArt.js?v=e6200903","./js/main.js":"./js/main.js?v=34adce02","./js/monsterArt.js":"./js/monsterArt.js?v=c429b530","./js/monsterMotion.js":"./js/monsterMotion.js?v=de96249a","./js/net/link.js":"./js/net/link.js?v=cca6885b","./js/net/peer.js":"./js/net/peer.js?v=fe63c43e","./js/net/rendezvous.js":"./js/net/rendezvous.js?v=4436a18c","./js/net/room.js":"./js/net/room.js?v=fd14c6f2","./js/net/roomUtils.js":"./js/net/roomUtils.js?v=f2985758","./js/net/wire.js":"./js/net/wire.js?v=204e4e6c","./js/profile.js":"./js/profile.js?v=754822c2","./js/relicArt.js":"./js/relicArt.js?v=d3110455","./js/relicMotion.js":"./js/relicMotion.js?v=088952ee","./js/sound/instruments.js":"./js/sound/instruments.js?v=a13453ad","./js/sound/music.js":"./js/sound/music.js?v=2d7770f9","./js/world.js":"./js/world.js?v=c0d6f8ad","./js/world3d/build.js":"./js/world3d/build.js?v=56f48c20","./js/world3d/dice.js":"./js/world3d/dice.js?v=0e54d5a8","./js/world3d/gl.js":"./js/world3d/gl.js?v=ab85dbbe","./js/world3d/shaders.js":"./js/world3d/shaders.js?v=551d6465","./js/world3d/sprites.js":"./js/world3d/sprites.js?v=f3f44420","./js/world3d/world.js":"./js/world3d/world.js?v=531a0de0","./js/worldRenderer.js":"./js/worldRenderer.js?v=f20c69b2"}}</script>
-  <link rel="stylesheet" href="css/style.css?v=21ed5cf5" />
-  <link rel="stylesheet" href="css/adventure.css?v=ec8d59bb" />
+  <script type="importmap">{"imports":{"./js/audio.js":"./js/audio.js?v=57cdeafc","./js/bg.js":"./js/bg.js?v=fa341bae","./js/boardArt.js":"./js/boardArt.js?v=191b5f8a","./js/boardMotion.js":"./js/boardMotion.js?v=59e70b65","./js/boardPlayers.js":"./js/boardPlayers.js?v=6546e63f","./js/cardFacts.js":"./js/cardFacts.js?v=9a465b12","./js/chars.js":"./js/chars.js?v=3324e9e9","./js/chibi.js":"./js/chibi.js?v=0a03faa9","./js/coach.js":"./js/coach.js?v=d30c3417","./js/combatMotion.js":"./js/combatMotion.js?v=26a198ea","./js/companionArt.js":"./js/companionArt.js?v=77ca36e7","./js/companionMotion.js":"./js/companionMotion.js?v=998385d9","./js/fx.js":"./js/fx.js?v=c24c1f77","./js/game/boardData.js":"./js/game/boardData.js?v=a16f5faa","./js/game/botAI.js":"./js/game/botAI.js?v=2f120ff0","./js/game/cardsData.js":"./js/game/cardsData.js?v=245fca7d","./js/game/gameEngine.js":"./js/game/gameEngine.js?v=bc7dcfb8","./js/game/looks.js":"./js/game/looks.js?v=73e15f45","./js/game/monsterRules.js":"./js/game/monsterRules.js?v=287e278f","./js/game/omens.js":"./js/game/omens.js?v=b542f731","./js/game/settings.js":"./js/game/settings.js?v=861692e1","./js/heroArt.js":"./js/heroArt.js?v=e6200903","./js/main.js":"./js/main.js?v=0fcf56cc","./js/monsterArt.js":"./js/monsterArt.js?v=c429b530","./js/monsterMotion.js":"./js/monsterMotion.js?v=de96249a","./js/net/link.js":"./js/net/link.js?v=cca6885b","./js/net/peer.js":"./js/net/peer.js?v=fe63c43e","./js/net/rendezvous.js":"./js/net/rendezvous.js?v=4436a18c","./js/net/room.js":"./js/net/room.js?v=fd14c6f2","./js/net/roomUtils.js":"./js/net/roomUtils.js?v=f2985758","./js/net/wire.js":"./js/net/wire.js?v=204e4e6c","./js/profile.js":"./js/profile.js?v=754822c2","./js/relicArt.js":"./js/relicArt.js?v=d3110455","./js/relicMotion.js":"./js/relicMotion.js?v=088952ee","./js/sound/instruments.js":"./js/sound/instruments.js?v=a13453ad","./js/sound/music.js":"./js/sound/music.js?v=2d7770f9","./js/world.js":"./js/world.js?v=c0d6f8ad","./js/world3d/build.js":"./js/world3d/build.js?v=56f48c20","./js/world3d/dice.js":"./js/world3d/dice.js?v=0e54d5a8","./js/world3d/gl.js":"./js/world3d/gl.js?v=ab85dbbe","./js/world3d/shaders.js":"./js/world3d/shaders.js?v=551d6465","./js/world3d/sprites.js":"./js/world3d/sprites.js?v=f3f44420","./js/world3d/world.js":"./js/world3d/world.js?v=531a0de0","./js/worldRenderer.js":"./js/worldRenderer.js?v=817c34d1"}}</script>
+  <link rel="stylesheet" href="css/style.css?v=7ae73c34" />
+  <link rel="stylesheet" href="css/adventure.css?v=f75a6711" />
+  <link rel="stylesheet" href="css/mobile.css?v=065b4941" />
   <link rel="preload" href="assets/banners/dragon.webp" as="image" />
 </head>
 <body>
@@ -329,6 +350,6 @@
   </div>
 
   <script type="module" src="js/audio.js?v=57cdeafc"></script>
-  <script type="module" src="js/main.js?v=34adce02"></script>
+  <script type="module" src="js/main.js?v=0fcf56cc"></script>
 </body>
 </html>

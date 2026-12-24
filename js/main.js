@@ -385,6 +385,7 @@ function initApp() {
     // Read layout only when the controls change size, never in the frame loop.
     const top = document.querySelector('.hud-top');
     const bottom = document.querySelector('.hud-bottom');
+    const layer = document.querySelector('.hud-layer');
     const obstacles = document.querySelectorAll('.floating-log-wrap, .hud-top > *');
     const arenaLayout = new ResizeObserver(() => {
       const board = boardCanvas.getBoundingClientRect();
@@ -395,8 +396,11 @@ function initApp() {
           left: (r.left - board.left) / board.width, right: (r.right - board.left) / board.width,
           top: (r.top - board.top) / board.height, bottom: (r.bottom - board.top) / board.height
         }));
+      // the strip is hidden in a fight, but the notch above it stays
+      const notch = parseFloat(getComputedStyle(layer).getPropertyValue('--notch')) || 0;
+      const under = Math.max(top.getBoundingClientRect().bottom - board.top, notch) + 6;
       visualEngine.arenaSpace = {
-        top: Math.max(0, top.getBoundingClientRect().bottom - board.top + 6) / board.height,
+        top: under / board.height,
         bottom: (bottom.getBoundingClientRect().top - board.top - 12) / board.height
       };
       emoteBox.style.setProperty('--under-hud', `${top.getBoundingClientRect().bottom - board.top}px`);
@@ -1065,6 +1069,12 @@ function finalBlowMs(state) {
   return ev?.monsterHp === 0 ? (ev.actions.length - 1) * (ev.actionMs || 430) + 1280 : 300;
 }
 
+// On a phone held sideways the tray's panel and tabs are placed apart and the tray itself has no box.
+function trayBox() {
+  const boxes = [cardTray, ...cardTray.children].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+  return boxes[0] || { left: innerWidth / 2, top: innerHeight * 0.7, width: 0 };
+}
+
 function showLootReveal(cards, title, levels, gold, label) {
   document.querySelector('.loot-reveal')?.remove();
   const ov = document.createElement('div');
@@ -1115,8 +1125,7 @@ function showLootReveal(cards, title, levels, gold, label) {
   const close = () => {
     if (!ov.isConnected || ov.classList.contains('lr-out')) return;
     // the cards fly down into the card tray
-    const tray = document.getElementById('card-tray');
-    const tr = tray ? tray.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight, width: 0 };
+    const tr = trayBox();
     ov.querySelectorAll('.lr-slot').forEach((slot) => {
       const r = slot.getBoundingClientRect();
       slot.style.setProperty('--fx', `${tr.left + tr.width / 2 - (r.left + r.width / 2)}px`);
@@ -1146,7 +1155,7 @@ function countUp(el, from, to, ms = 650) {
     if (!el.isConnected) return;
     const k = Math.min(1, (now - t0) / ms);
     const e = 1 - Math.pow(1 - k, 3);
-    el.textContent = `💰${Math.round(from + (to - from) * e)}G`;
+    el.innerHTML = `<i class="coin">💰</i>${Math.round(from + (to - from) * e)}G`;
     if (k < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
@@ -1305,7 +1314,7 @@ document.addEventListener(
 
 function renderWaitingRoom() {
   waitingRoomBox.style.display = 'block';
-  waitingRoomTitle.textContent = `ODA KODU: ${STATE.roomId} (${STATE.players.length}/4 Maceracı)`;
+  waitingRoomTitle.innerHTML = `Oda kodu <b>${escapeHtml(STATE.roomId)}</b> <small>${STATE.players.length}/4 maceracı</small>`;
   waitingSeatsGrid.innerHTML = '';
 
   const host = isHost();
@@ -1326,8 +1335,8 @@ function renderWaitingRoom() {
       div.className = 'waiting-seat filled';
       div.innerHTML = `
         <img src="${spriteSrc(p.sprite, 104)}" class="pixel-art" style="width:52px; height:52px;" />
-        <div style="font-weight:700; color:var(--accent-gold); margin-top:6px;">${p.id === STATE.hostId ? '👑 ' : ''}${escapeHtml(p.name)}${p.connected === false ? ' <span title="Bağlantı koptu">🔌</span>' : ''}</div>
-        <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(p.className)} ${p.isBot ? '🤖' : '👤'}${p.autopilot ? ' <span title="Otomatik pilot">🤖</span>' : ''}</div>
+        <div class="seat-name">${p.id === STATE.hostId ? '👑 ' : ''}${escapeHtml(p.name)}${p.connected === false ? ' <span title="Bağlantı koptu">🔌</span>' : ''}</div>
+        <div class="seat-class">${escapeHtml(p.className)} ${p.isBot ? '🤖' : '👤'}${p.autopilot ? ' <span title="Otomatik pilot">🤖</span>' : ''}</div>
       `;
     } else {
       div.className = 'waiting-seat';
@@ -1345,7 +1354,8 @@ function renderWaitingRoom() {
 
 function renderAll() {
   if (!STATE) return;
-  roundIndicator.textContent = `TUR ${STATE.round} · Hedef Sv.${STATE.winLevel || 8}`;
+  const goal = STATE.winLevel || 8;
+  roundIndicator.innerHTML = `TUR ${STATE.round}<span class="goal"${tipAttr(`Hedef seviye ${goal}`)}> · <i>Hedef</i> Sv.${goal}</span>`;
   const finalPill = document.getElementById('final-round-pill');
   if (finalPill) {
     if (STATE.finalRound && STATE.status === 'playing') {
@@ -1409,7 +1419,7 @@ function renderPlayersHUD() {
           <div class="hero-mini-info">
             <div class="hero-mini-top">
               <span style="color:${isTurn ? '#fde047' : '#fff'};">${escapeHtml(p.name.slice(0, 10))}${isMe ? '*' : ''}${p.connected === false ? ' <span title="Bağlantı koptu">🔌</span>' : ''}${p.autopilot ? ' <span title="Otomatik pilot">🤖</span>' : ''}</span>
-              <span class="pill-gold" style="color:var(--accent-gold);">💰${p.gold}G</span>
+              <span class="pill-gold" style="color:var(--accent-gold);"><i class="coin">💰</i>${p.gold}G</span>
             </div>
             <div style="display:flex; align-items:center; justify-content:space-between; font-size:0.68rem; color:var(--text-muted);">
               <span>⚔️ <strong style="color:#4ade80;">${cb.total}</strong></span>
@@ -2065,7 +2075,7 @@ function buildTileChoiceHTML(choice, isMyTurn, currentPlayer) {
       actBtn('btn-dark', '😖', 'Kabul et', "sendTileChoice('accept')", { tipText: 'Laneti kabul et' }) +
         rivals
           .map((r) =>
-            actBtn('btn-purple', '😈', `${escapeHtml(r.name.slice(0, 8))}`, `sendTileChoice('redirect', '${escapeHtml(r.id)}')`, {
+            actBtn('btn-purple', '😈', `${escapeHtml(r.name.replace(/ \(Bot\)$/, ''))}`, `sendTileChoice('redirect', '${escapeHtml(r.id)}')`, {
               disabled: currentPlayer.gold < choice.redirectCost,
               tipText: `${choice.redirectCost}G öde, laneti ${r.name} oyuncusuna yolla`
             })
@@ -3236,10 +3246,7 @@ const CARD_DRAG = { st: null, repaint: false, swallowClickUntil: 0 };
 (function setupCardDrag() {
   const SRC = '#hand-cards-container .hcard[data-uid], button.tray-skill[data-skill], button.seq-slot[data-i]';
   let zone = null;
-  const trayTop = () => {
-    const tray = document.getElementById('card-tray');
-    return tray ? tray.getBoundingClientRect().top : window.innerHeight * 0.7;
-  };
+  const trayTop = () => trayBox().top;
   const showZone = (st) => {
     zone = document.createElement('div');
     zone.className = `drop-zone${st.lock ? ' bad' : ''}`;

@@ -1,0 +1,259 @@
+/* Phones. Loaded last: everything here overrides the desktop look for small screens.
+   Two layouts: upright (up to 760px wide) and sideways (up to 500px high). The page is never narrower
+   than 360px or, sideways, 600x270: index.html has the browser shrink the page below that. */
+
+/* The lobby scrolls on a phone; its dialogs belong to the screen, not to the scrolled page */
+dialog.party-panel { position: fixed; inset: 0; margin: auto; height: fit-content; }
+.hud-layer { --notch: env(safe-area-inset-top, 0px); }
+.goal i, .coin { font-style: normal; }
+#close-browser { z-index: 2; }
+
+/* ---------- waiting room, all sizes ---------- */
+#waiting-room-title { font: 400 30px/1 var(--display) !important; letter-spacing: .02em; }
+#waiting-room-title b { font-weight: 400; color: #fff; }
+#waiting-room-title small { font: 600 13px var(--font-ui); color: #cfc3ea; letter-spacing: 0; white-space: nowrap; }
+.seat-name { font-weight: 700; color: var(--accent-gold); margin-top: 6px; }
+.seat-class { font-size: 0.78rem; color: var(--text-muted); }
+
+/* ================= any phone ================= */
+@media (max-width: 760px) and (orientation: portrait), (max-height: 500px) and (orientation: landscape) and (min-width: 560px) {
+  /* Safari zooms into a field with smaller text and stays there */
+  input.pixel-input, select.pixel-input, .party-panel .pixel-input, .deed-dialog select, #chat-input { font-size: 16px !important; }
+  body.in-game { touch-action: pan-x pan-y; }
+
+  /* the face stays visible: marks sit on the corners of the portrait */
+  .hero-mini-avatar { width: 28px; height: 28px; flex: none; }
+  .hero-mini-avatar img { width: 24px; height: 24px; }
+  .hero-mini-avatar .pawn-number { left: -7px; top: -8px; width: 14px; height: 14px; font-size: 9.5px; }
+  .hero-mini-lvl { left: 50%; right: auto; bottom: -9px; translate: -50% 0; padding: 0 3px; font: 800 9.5px/12px var(--font-ui); letter-spacing: 0; white-space: nowrap; }
+  .hero-mini-curse { right: -8px; top: -8px; width: 15px; height: 15px; font-size: 9px; }
+  .hero-mini-pill { padding: 4px 4px 9px 5px; gap: 5px; }
+  .pill-gold .coin { display: none; }
+  .hero-mini-top { font-size: 0.66rem; }
+  .hero-mini-top > span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hero-mini-info { min-width: 0; flex: 1; }
+  .floating-heroes-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+
+  /* fingers need room */
+  .pawn-heading button, #btn-close-log, #close-browser, #tile-inspector-content button.btn-dark { min-width: 36px; min-height: 34px; padding: 4px 8px !important; }
+  .coach button { width: 34px; height: 34px; }
+  .tile-rules summary { padding: 8px 0; }
+
+  /* round, prize and map button share one row with the sound buttons */
+  body.world-3d.in-game .topbar { left: auto; right: max(6px, env(safe-area-inset-right)); top: calc(6px + env(safe-area-inset-top)); width: auto; height: 34px; padding: 0; background: none !important; }
+  body.in-game .brand-title { display: none; }
+  .in-game .topbar-controls { gap: 4px; }
+  .in-game .top-ico, .in-game #btn-camera-mode { min-width: 33px; width: 33px; height: 33px; min-height: 0; padding: 0 !important; display: grid; place-items: center; font-size: 15px !important; }
+  .stage-top-hud { gap: 4px; align-items: center; }
+  .in-game .stage-hud-pill { font-size: 0.7rem; padding: 0 9px; min-height: 28px; display: inline-flex; align-items: center; white-space: nowrap; }
+  .in-game .stage-hud-pill[hidden], .in-game .stage-hud-pill[style*="none"] { display: none; }
+  .stage-top-hud > .omen-pill { order: 5; }
+  .goal i { font-size: 0; }
+  .goal i::before { content: '🎯'; font-size: 0.7rem; }
+  #stage-turn-badge:has(#stage-turn-timer:not([style*="display: none"])) .goal { display: none; }
+
+  /* reactions open beside their button instead of over the controls below */
+  .emotes { flex-direction: row; align-items: flex-start; top: calc(var(--under-hud, 120px) + 38px); }
+  .map-view .emotes { flex-direction: row-reverse; top: calc(var(--under-hud, 120px) + 4px); }
+  #emote-list { display: grid; grid-template-columns: repeat(4, 42px); padding: 6px; background: #120f21d9; border-radius: 14px; }
+  .hud-layer:has(#card-tray:not([data-open=""])) .emotes, .hud-layer:has(.map-floating-popup[style*="block"]) .emotes,
+  .hud-layer:has(#floating-log-drawer[style*="flex"], #floating-log-drawer[style*="block"]) .emotes { display: none; }
+
+  /* the message field stays in view, only the entries scroll */
+  .floating-log-drawer:not([style*="none"]) { display: flex !important; flex-direction: column; overflow: hidden; }
+  .floating-log-drawer .section-title { flex: none; margin-bottom: 4px; }
+  .floating-log-drawer .adventure-log-list { flex: 1 1 auto; min-height: 30px; max-height: none; height: auto; overflow-y: auto; }
+  .floating-log-drawer #chat-form { flex: none; }
+  .hud-layer:has(#floating-log-drawer:not([style*="none"])) .coach { display: none; }
+
+  /* help */
+  #rules-modal { padding: 8px; }
+  #rules-modal h2 { font: 400 26px/1 var(--display) !important; text-wrap: balance; }
+  #btn-close-rules { white-space: nowrap; flex: none; }
+
+  /* a card with its details and its actions fits one screen */
+  .ci-overlay .ci-close { min-height: 44px; }
+}
+
+/* ================= upright ================= */
+@media (max-width: 760px) and (orientation: portrait) {
+  .hud-layer { min-height: 0; }
+  body.world-3d.in-game .hud-layer { padding-top: calc(6px + env(safe-area-inset-top)); }
+  body.world-3d .hud-top { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 10px; }
+  body.world-3d .hud-top .stage-top-hud { order: -1; margin: 0 112px 0 0; min-height: 33px; justify-content: flex-start; flex-wrap: wrap; }
+  body.world-3d .hud-top .map-top-left-hud { flex: none; }
+  body:not(.world-3d) .hud-top { row-gap: 10px; }
+
+  /* the tray's panel gives way first, the buttons under it never leave the screen */
+  .hud-bottom .card-tray { flex: 0 1 auto; min-height: 0; }
+  .hud-bottom .card-tray .tray-panel { flex: 0 1 auto; min-height: 0; }
+  .tray-tabs, .hud-bottom .coach { flex: none; }
+  #card-tray:not([data-open="assets"]) .tray-panel { max-height: 66dvh; }
+  .in-game .center-action-dock:has(.property-choice) { align-self: stretch; max-width: none; }
+  #card-tray:not([data-open=""]) + .coach { display: none; }
+
+  /* class skill and dice stand side by side while a panel needs the height */
+  .hud-bottom:has(#card-tray:not([data-open=""])) .roll-bar,
+  .hud-bottom:has(.map-floating-popup[style*="block"]) .roll-bar { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .hud-bottom:has(#card-tray:not([data-open=""])) .roll-bar > .act-btn,
+  .hud-bottom:has(.map-floating-popup[style*="block"]) .roll-bar > .act-btn { height: 50px !important; min-height: 50px !important; padding: 2px 8px !important; }
+  .hud-bottom:has(#card-tray:not([data-open=""])) .turn-skill > span:last-child,
+  .hud-bottom:has(.map-floating-popup[style*="block"]) .turn-skill > span:last-child { flex-direction: column; align-items: center; gap: 0; text-align: center; }
+
+  .dock-bar.solo:not(.roll-bar) > .dock-primary { gap: 5px; letter-spacing: 0.02em; }
+  .dock-bar.solo:not(.roll-bar) > .dock-primary .act-lbl { white-space: nowrap; }
+  .fight-start { flex-wrap: wrap; }
+  .fight-start .fight-note { flex: 1 0 100%; text-align: center; }
+  .fight-start .dock-primary { flex: 1; width: auto; }
+
+  /* the lobby shows its form without scrolling past the picture first */
+  .setup-shell { padding-top: min(65vw, 32svh); }
+  .cover-art { height: min(90vw, 46svh); }
+  .profile-bar { grid-template-columns: 1.3fr 1.1fr 1fr; gap: 5px; }
+  .profile-bar button { gap: 4px; padding: 0 3px; }
+  .profile-bar .pb-ico { font-size: 0.9rem; }
+
+  #lobby-screen.waiting { padding-top: min(50vw, 26svh) !important; }
+  .waiting #waiting-room-box { padding: 14px 12px; }
+  #waiting-room-box > div:first-child > div:first-child p { display: none; }
+  #waiting-room-box > div:first-child > div { width: 100%; }
+  #waiting-room-box > div:first-child > div:last-child { display: grid !important; grid-template-columns: 1fr 1fr; }
+  #waiting-room-box > div:first-child .pixel-btn { padding: 8px 6px; min-height: 46px; font-size: 13px; line-height: 1.2; white-space: normal; }
+  #btn-start-match { order: -1; grid-column: 1 / -1; }
+  #btn-leave-room { grid-column: 1 / -1; }
+  .waiting-players-grid { grid-template-columns: 1fr 1fr; gap: 7px; }
+  .waiting-seat { display: grid; grid-template-columns: 46px minmax(0, 1fr); grid-template-rows: 1fr 1fr; align-items: center; column-gap: 7px; min-height: 66px; padding: 5px 7px; text-align: left; overflow-wrap: break-word; }
+  .waiting-seat img { grid-row: 1 / 3; width: 46px !important; height: 46px !important; }
+  .seat-name { margin: 0; align-self: end; line-height: 1.15; }
+  .seat-class { align-self: start; }
+  .waiting-seat:not(.filled) { grid-template-rows: 1fr; }
+
+  /* loot: up to five cards side by side inside the screen */
+  .lr-cards:has(.lr-slot:nth-child(4)) .lr-slot { --ss: 0.68; --sx: min(80px, calc((100vw - 92px) / 4)); }
+  .lr-cards:has(.lr-slot:nth-child(3)):not(:has(.lr-slot:nth-child(4))) .lr-slot { --sx: min(100px, calc((100vw - 112px) / 2)); }
+}
+
+@media (max-width: 760px) and (max-height: 700px) and (orientation: portrait) {
+  .hud-bottom:has(.map-floating-popup[style*="block"]) .coach { display: none; }
+  /* choosing what a new skill replaces: the three skills in one row */
+  .ci-overlay:has(.swap-skills) .hcard[data-relic].hcard-big .hcard-art { flex-basis: 96px; }
+  .ci-actions .swap-skills { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(94vw, 340px); gap: 7px; text-align: center; }
+  .swap-skills strong { grid-column: 1 / -1; }
+  .swap-skills button { flex-direction: column; gap: 4px; padding: 8px 4px; font-size: 12px; text-align: center; }
+}
+
+/* ================= sideways ================= */
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 560px) {
+  /* lobby: picture on the left, the form scrolls on the right */
+  .cover-art { position: fixed; height: auto; background: linear-gradient(90deg, transparent 30%, #0e0a1ed9 62%), url(../assets/banners/dragon.webp) 20% center / cover; }
+  .cover-wordmark { position: fixed; top: 14px; left: calc(14px + env(safe-area-inset-left)); }
+  .cover-wordmark h1 { font-size: calc(min(7.4vw, 62px) - env(safe-area-inset-left) * 0.28); }
+  body:has(.waiting):not(.in-game) .room-badge { display: none !important; }
+  .cover-wordmark p { font-size: 11px; margin-top: 4px; }
+  .setup-shell { min-height: 100svh; padding: 10px calc(12px + env(safe-area-inset-right)) 14px 0; align-items: flex-start; justify-content: flex-end; }
+  .setup-shell > .party-panel { width: 57vw; max-width: 540px; }
+  #btn-quick-play, #btn-invited { position: sticky; bottom: 8px; z-index: 20; }
+  body:not(.in-game) .topbar { position: fixed; inset: auto auto calc(10px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)); }
+  body:not(.in-game) .top-ico { min-width: 38px; min-height: 36px; }
+  #lobby-screen.waiting { min-height: 100svh; padding: 10px calc(12px + env(safe-area-inset-right)) 14px 0 !important; align-items: flex-start; }
+  #lobby-screen.waiting .cover-wordmark { top: 14px; }
+  #lobby-screen.waiting .cover-wordmark h1 { font-size: calc(min(6.6vw, 56px) - env(safe-area-inset-left) * 0.28); }
+  .waiting #waiting-room-box { width: 60vw; margin: 0 0 0 auto; padding: 12px; }
+  #waiting-room-box > div:first-child > div:first-child p { display: none; }
+  #waiting-room-box > div:first-child > div { width: 100%; }
+  #waiting-room-box > div:first-child .pixel-btn { padding: 7px 10px; min-height: 40px; font-size: 13px; }
+  #btn-start-match { order: -1; flex: 1 0 100%; }
+  .waiting-players-grid { gap: 7px; margin: 10px 0; }
+  .waiting-seat { padding: 6px 3px; font-size: 12px; overflow-wrap: break-word; }
+  .waiting-seat img { width: 40px !important; height: 40px !important; }
+
+  /* one row on top; under it the bag on the left and the decision on the right */
+  body.in-game .hud-layer { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: 6px; padding: 6px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); }
+  body.world-3d.in-game .hud-layer { padding-top: 6px; }
+  body.world-3d.in-game .topbar { top: 6px; }
+  .hud-top { grid-row: 1; flex-wrap: nowrap; gap: 8px; }
+  body.world-3d .hud-top { padding-right: 109px; }
+  .hud-top .map-top-left-hud { flex: 1 1 0; min-width: 0; max-width: 560px; }
+  .hud-top .stage-top-hud { flex: 0 0 auto; max-width: 44%; flex-wrap: wrap; justify-content: flex-end; }
+  .hud-mid { grid-row: 2; grid-column: 1; width: calc(100% - max(282px, 42%) - 8px); margin-bottom: 42px; justify-content: flex-start; }
+  .floating-log-wrap { max-width: 100%; }
+  .live-toast-item { max-width: 320px; }
+  .floating-log-drawer { width: 100%; }
+
+  .hud-bottom {
+    grid-row: 2; grid-column: 1; align-self: end; max-height: 100%; min-height: 0;
+    display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(282px, 42%); gap: 5px 8px; align-items: end;
+  }
+  #card-tray { display: contents; }
+  .hud-bottom > .map-floating-popup, .hud-bottom .coach, .hud-bottom .tray-panel { grid-row: 1; grid-column: 1; min-height: 0; max-height: 100%; width: 100%; max-width: 100%; }
+  .hud-bottom .coach { width: auto; justify-self: start; }
+  .hud-bottom .tray-tabs { grid-row: 2; grid-column: 1; width: 100%; gap: 4px; }
+  #card-tray .tray-tab { flex: 1 1 0; min-width: 0; min-height: 36px; padding: 3px 5px; gap: 4px; }
+  #card-tray .tray-tab .tab-lbl { display: inline; font-size: 11.5px; }
+  #card-tray .tray-tab .tab-ico { display: none; }
+  .hud-bottom .center-action-dock, .in-game .hud-bottom .center-action-dock:has(.decision, .property-choice, .auction) {
+    grid-row: 1 / 3; grid-column: 2; align-self: end; justify-self: stretch; width: 100%; max-width: none; min-height: 0; max-height: 100%; overflow-y: auto; scrollbar-width: thin;
+  }
+  .center-action-dock > * { width: 100%; }
+  .center-action-dock > * + * { margin-top: 5px; }
+  .dock-card { flex-direction: column; align-items: stretch; gap: 6px; padding: 7px 9px !important; }
+  .dock-bar { width: 100%; flex-wrap: nowrap; gap: 6px; }
+  .dock-bar > .act-btn { flex: 1 1 0; min-width: 0; }
+  .dock-wait { width: 100%; justify-content: center; }
+  .roll-bar { gap: 6px !important; }
+  .roll-bar > .act-btn.roll-btn, .dock-bar.solo > .dock-primary { min-height: 50px; }
+  .property-choice { gap: 6px; padding: 7px 9px; }
+  .deed-art { width: 40px; height: 40px; }
+  .auction { gap: 6px; }
+
+  /* an offer above the dice: the two buttons share a row */
+  .hud-bottom:has(.deed-trade) .roll-bar { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .hud-bottom:has(.deed-trade) .dock-bar.solo > .act-btn { height: 42px !important; min-height: 42px !important; padding: 1px 7px !important; }
+  .hud-bottom:has(.deed-trade) .turn-skill small, .hud-bottom:has(.deed-trade) .turn-skill .act-ico { display: none; }
+
+  /* an open bag takes the full width above a slim row of buttons, unless a decision is on the table */
+  .hud-bottom:has(.card-tray:not([data-open=""])) .coach, .hud-bottom:has(.map-floating-popup[style*="block"]) .coach { display: none; }
+  .hud-bottom:has(.card-tray:not([data-open=""])):not(:has(.decision, .property-choice, .auction)) .tray-panel { grid-column: 1 / 3; justify-self: center; }
+  .hud-bottom:has(.card-tray:not([data-open=""])):not(:has(.decision, .property-choice, .auction)) .center-action-dock { grid-row: 2; }
+  .hud-bottom:has(.card-tray:not([data-open=""])) .roll-bar { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .hud-bottom:has(.card-tray:not([data-open=""])) .dock-bar.solo > .act-btn { height: 42px !important; min-height: 42px !important; padding: 1px 7px !important; }
+  .hud-bottom:has(.card-tray:not([data-open=""])) .turn-skill small, .hud-bottom:has(.card-tray:not([data-open=""])) .turn-skill .act-ico { display: none; }
+  .hud-bottom:has(.roll-bar):not(:has(.property-choice)) .center-action-dock { overflow: visible; }
+  .hud-layer:has(.card-tray:not([data-open=""])) .floating-log-wrap, .hud-layer:has(.map-floating-popup[style*="block"]) .floating-log-wrap { visibility: hidden; }
+  #card-tray:not([data-open="assets"]) .tray-panel, #card-tray[data-open=assets] .tray-panel, #card-tray[data-open=skill] .tray-panel { max-height: 100%; min-width: 0; }
+  .hud-bottom:has(.decision, .property-choice, .auction) .rotation { min-width: 0; flex: 1 1 100%; }
+  .hud-bottom:has(.decision, .property-choice, .auction) .tray-pane[data-pane=skill] { flex-direction: column; }
+  .tray-pane[data-pane=skill] { flex-direction: row; gap: 12px; }
+  .hud-bottom > .map-floating-popup { max-height: 100%; }
+  .battle-outro .tray-panel, .battle-outro .tray-tabs { opacity: 0; pointer-events: none; }
+  .match-finished .tray-panel, .match-finished .tray-tabs { display: none; }
+
+  /* a fight: cards to the left of the moves, so the arena gets the height */
+  .in-combat .tray-panel, .in-combat .tray-tabs { display: none; }
+  .in-combat .hud-bottom { grid-template: minmax(0, auto) / auto minmax(0, 1fr); }
+  .in-combat .hud-bottom #center-action-dock, .in-combat .hud-bottom #center-action-dock:has(.property-choice) { grid-row: 1; grid-column: 2; max-height: 100%; width: 100%; max-width: none; }
+  .in-combat .hud-bottom:has(#battle-cards[hidden]) #center-action-dock { grid-column: 1 / 3; justify-self: center; max-width: 760px; }
+  .in-combat #battle-cards:not([hidden]) { grid-row: 1; grid-column: 1; align-self: end; display: grid; grid-template-rows: auto minmax(0, 1fr); align-items: stretch; gap: 3px; max-height: 122px; padding: 4px 6px 5px; }
+  #battle-cards > strong { width: auto; }
+  .quick-row { flex-direction: column; overflow: hidden auto; gap: 4px; min-height: 0; }
+  .quick-card { min-height: 40px; padding: 2px 8px 2px 4px; }
+  .fight-start { flex-wrap: nowrap; }
+  .fight-start .fight-note { flex: 1 1 0; text-align: left; }
+  .fight-start .dock-primary { flex: 1.3 1 0; }
+
+  .ci-actions .ci-buttons { flex-wrap: nowrap; }
+  .modal-box { max-height: calc(100dvh - 16px); padding: 12px 16px; }
+  .champion { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin-bottom: 8px; }
+  .champion img { width: 56px; height: 56px; }
+}
+
+/* the smallest sideways phones */
+@media (max-height: 500px) and (max-width: 720px) and (orientation: landscape) and (min-width: 560px) {
+  .hud-top { gap: 5px; }
+  .floating-heroes-strip { gap: 4px; }
+  .hero-mini-pill { padding: 4px 3px 9px 4px; gap: 3px; }
+  .hero-mini-avatar { width: 25px; height: 25px; }
+  .hero-mini-avatar img { width: 21px; height: 21px; }
+  .in-game .stage-hud-pill { padding: 0 6px; font-size: 0.66rem; }
+  .goal { font-size: 0.62rem; }
+}

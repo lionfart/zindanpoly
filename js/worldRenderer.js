@@ -2640,22 +2640,26 @@ export class ZindanVisualEngine {
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = dir === 1 ? 'left' : 'right';
     const tx = dir === 1 ? x : x + w;
+    // on a phone or a tall screen the health stands inside the bar, so the name has the whole width and is not squeezed
+    const { clientWidth: cw, clientHeight: ch } = this.boardCanvas, tight = cw <= 760 || ch < 530 || ch > cw, nameW = tight ? w : Math.max(20, w - 78 * u);
     ctx.font = `700 ${Math.round(17 * u)}px 'Chakra Petch', sans-serif`;
     ctx.lineWidth = 4 * u;
     ctx.strokeStyle = 'rgba(8, 5, 16, 0.95)';
-    ctx.strokeText(name, tx, y - 9 * u, Math.max(20, w - 78 * u));
+    ctx.strokeText(name, tx, y - 9 * u, nameW);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(name, tx, y - 9 * u, Math.max(20, w - 78 * u));
+    ctx.fillText(name, tx, y - 9 * u, nameW);
     ctx.textAlign = dir === 1 ? 'right' : 'left';
-    const hx = dir === 1 ? x + w : x;
-    ctx.font = `700 ${Math.round(14 * u)}px 'Chakra Petch', sans-serif`;
+    const hx = tight ? x + w / 2 : dir === 1 ? x + w : x, hy = tight ? y + h / 2 + 0.5 * u : y - 9 * u;
+    if (tight) { ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
+    ctx.font = `700 ${Math.round((tight ? 15.5 : 14) * u)}px 'Chakra Petch', sans-serif`;
     const hpTxt = `${Math.max(0, Math.round(hp))} / ${max}`;
-    ctx.strokeText(hpTxt, hx, y - 9 * u);
-    ctx.fillStyle = colB;
-    ctx.fillText(hpTxt, hx, y - 9 * u);
+    ctx.strokeText(hpTxt, hx, hy);
+    ctx.fillStyle = tight ? '#ffffff' : colB;
+    ctx.fillText(hpTxt, hx, hy);
+    ctx.textBaseline = 'alphabetic';
     if (sub) {
       ctx.textAlign = dir === 1 ? 'left' : 'right';
-      ctx.font = `600 ${Math.round(12.5 * u)}px 'Chakra Petch', sans-serif`;
+      ctx.font = `600 ${Math.round((tight ? 14 : 12.5) * u)}px 'Chakra Petch', sans-serif`;
       ctx.strokeText(sub, tx, y + h + 17 * u, w);
       ctx.fillStyle = '#e9e2f8';
       ctx.fillText(sub, tx, y + h + 17 * u, w);
@@ -2671,7 +2675,9 @@ export class ZindanVisualEngine {
     const W = this.boardCanvas.width;
     const H = this.boardCanvas.height;
     const portrait = H > W * 1.05;
-    let u = portrait ? W / 500 : Math.max(0.6, Math.min(H / 790, W / 780));
+    // a phone on its side: the bars keep a readable size and the arena takes all the height there is
+    const css = W / Math.max(1, this.boardCanvas.clientWidth), compact = !portrait && this.boardCanvas.clientHeight < 530;
+    let u = portrait ? W / 500 : Math.max(0.6, compact ? 0.78 * css : 0, Math.min(H / 790, W / 780));
     const ease = f * f * (3 - 2 * f);
 
     ctx.save();
@@ -2713,6 +2719,7 @@ export class ZindanVisualEngine {
     const live = this.state.activeCombat?.stage === 'BATTLE' || this.finishingCombat;
     let dw = portrait ? Math.min(W * 0.99, H * 0.48 * aspect) : Math.min(W * 0.86, H * (live ? 0.56 : 0.51) * aspect);
     if(snap.boss) dw=portrait ? Math.min(W*.99,H*.46*aspect) : Math.min(W*.99,H*(live ? .636 : .56)*aspect);
+    if (compact) dw = Math.min(W * 0.99, H * 0.8 * aspect);
     // the last blow keeps the layout of the fight, although the board's controls are already back
     if (this.state.activeCombat || !this.fightSpace) this.fightSpace = this.arenaSpace;
     const topLimit = H * (this.fightSpace?.top ?? 0);
@@ -2720,9 +2727,8 @@ export class ZindanVisualEngine {
     const available = Math.max(H*.25, bottomLimit-topLimit);
     dw = Math.min(dw * (0.72 + 0.28 * ease + 0.012 * B.punch), available*aspect);
     const dh = dw / aspect;
-    u = Math.min(u, available / (portrait ? 285 : 308));
+    u = Math.min(u, available / (portrait ? 285 : compact ? 250 : 308));
     const cx = W / 2;
-    const compact = !portrait && this.boardCanvas.clientHeight < 530;
     const targetY = portrait ? H * 0.427 : H * (compact ? 0.32 : live ? 0.41 : 0.39);
     const cy = Math.max(topLimit+dh/2, Math.min(targetY,bottomLimit-dh/2));
     const dx = Math.round(cx - dw / 2);
@@ -3109,7 +3115,7 @@ export class ZindanVisualEngine {
     const preRoll = this.state.phase === 'PRE_ROLL' && this.canRollDice?.();
 
     // A single roll control on narrow screens leaves room to see the route.
-    const showTray = !portrait && preRoll;
+    const showTray = !portrait && preRoll && this.boardCanvas.clientHeight >= 530;
     this.centerDiceHitBox = showTray ? { sx: trayX, sy: trayY, r: trayRx } : null;
     if (!showTray && d.fly<0 && !this.diceGrab) return;
 

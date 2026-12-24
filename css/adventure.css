@@ -157,7 +157,7 @@ body.in-game .topbar { background: #110e23; border-bottom:1px solid #615079; }
 .intent { color:#ff9e92; font-size:13px; font-weight:700; }
 .lr-title { font:400 clamp(45px,6vw,78px)/1 var(--display); color:#ffe091; }
 .lr-deed { color:#ffe4af; font-size:18px; text-align:center; }
-@media (max-width:760px) {
+@media (max-width:760px), (max-height: 500px) and (orientation: landscape) {
  .intent {font-size:11px;}
  .cc-battle .cbt-row {gap:4px;}
  .cc-battle .cbt-row .act-btn {min-height:32px;padding:4px 7px !important;}
@@ -302,9 +302,6 @@ button.worn-relic {padding:2px;cursor:pointer;color:#ffecb8}
 
 /* In landscape the action buttons must keep their height, even with a full rack. */
 @media (max-height:540px) and (orientation:landscape) {
-  .hud-bottom .card-tray {flex:0 1 auto;min-height:0}
-  .card-tray .tray-panel {flex-shrink:1;min-height:0;max-height:46dvh}
-  .hud-bottom .center-action-dock {flex-shrink:0;max-height:39dvh;overflow-y:auto}
   .card-tray[data-open="item"] .tray-pane[data-pane="item"] {
     display:grid;grid-template-columns:clamp(140px,26vw,200px) minmax(0,1fr);grid-template-rows:auto 1fr;
     max-height:165px;gap:3px
@@ -315,9 +312,6 @@ button.worn-relic {padding:2px;cursor:pointer;color:#ffecb8}
   .tray-pane button.worn-relic {padding:0}
   .tray-pane .worn-relic img {width:24px;height:24px}
   .tray-pane .equip-option input {flex-shrink:0}
-}
-@media (max-height:350px) and (orientation:landscape) {
-  .in-game:not(.in-combat):has(.card-tray:not([data-open=""])) .hud-top .stage-top-hud {display:none}
 }
 @media (max-width:480px) and (orientation:portrait) {
   .tray-pane .gear-rack {flex-wrap:nowrap;overflow-x:auto;padding:2px 3px 5px;white-space:nowrap}
@@ -370,7 +364,7 @@ button.worn-relic {padding:2px;cursor:pointer;color:#ffecb8}
   .decision .dock-title {font-size:14px}
   .decision .dock-title img {width:32px;height:32px}
 }
-@media (max-width:760px) {
+@media (max-width:760px), (max-height: 500px) and (orientation: landscape) {
   .in-game .center-action-dock:has(.decision) {max-width:100%}
   .decision .dock-head {display:flex;justify-content:center;gap:3px 8px}
   .decision .power-compare,.choice-note {font-size:12px}
@@ -387,7 +381,7 @@ button.worn-relic {padding:2px;cursor:pointer;color:#ffecb8}
 .tile-rules {font-size:12px;line-height:1.35;color:#ddd4ef;margin-top:6px}
 .tile-rules summary {cursor:pointer;font-weight:700;color:#afcffd;padding:5px 0}
 .map-key.rules-key {display:flex;margin-bottom:8px}
-@media(max-width:760px) {
+@media(max-width:760px), (max-height: 500px) and (orientation: landscape) {
   .in-game .decision .dock-primary .act-lbl {font:700 14px/1.1 var(--font-ui)}
   .decision.curse_altar .dock-bar {flex-wrap:wrap}
   .decision.curse_altar .dock-bar .act-btn {flex-basis:40%}
@@ -660,12 +654,12 @@ button.worn-relic {padding:2px;cursor:pointer;color:#ffecb8}
 .deed-dialog .deed-btn {flex:auto}
 .insp-actions .deed-actions {width:100%;flex-wrap:wrap}
 .insp-actions .deed-btn {flex:1 1 auto;padding:6px 8px;font-size:13px}
-@media(max-width:850px) {
+@media(max-width:850px), (max-height: 500px) and (orientation: landscape) {
   .property-choice {flex-direction:column;align-items:stretch;gap:8px}
   .property-choice .deed-btn {flex:1 1 auto}
   .property-choice .deed-heading {justify-content:center}
 }
-@media(max-width:620px) {
+@media(max-width:620px), (max-height: 500px) and (orientation: landscape) {
   #card-tray[data-open=assets] .tray-panel {max-height:48dvh;padding:0 5px 4px!important}
   .deed {gap:7px;display:grid;grid-template-columns:minmax(0,1fr);padding:8px}
   .deed-info small,.deed-heading small {font-size:12px}
@@ -689,12 +683,6 @@ button.worn-relic {padding:2px;cursor:pointer;color:#ffecb8}
   .tray-tab-assets.upgrade-ready:not(.active) .tab-count::after {display:none}
   .deed .deed-btn small {display:block}
 }
-@media(max-height:510px) and (min-width:650px){
-  .property-choice {flex-direction:row;align-items:center;padding:6px;gap:8px}
-  .deed-heading small {font-size:11px}
-  .deed-btn,.in-game .deed-btn.dock-primary {padding:6px 8px;font-size:13px}
-  .deed-art {width:40px;height:40px}
-}
 
 .deed.here {border-color:#ca9a59;background:linear-gradient(105deg,#47304b,#211932)}
 .deed-trade {margin-bottom:5px}
@@ -705,7 +693,6 @@ button.worn-relic {padding:2px;cursor:pointer;color:#ffecb8}
 #card-tray[data-open=assets] .tray-panel {flex-shrink:1;min-height:0}
 #card-tray[data-open=assets] .tray-tabs {flex-shrink:0}
 @media(max-height:680px) {
-  .hud-layer:has(#card-tray[data-open=assets]) .stage-top-hud {display:none}
   .hud-bottom:has(#card-tray[data-open=assets]) .center-action-dock {flex-shrink:0}
   .deed-summary {padding:7px 4px}
 }
@@ -821,12 +808,6 @@ button.worn-relic {padding:2px;cursor:pointer;color:#ffecb8}
 .hand-next { display: none; }
 .hand.made .hand-next { display: block; }
 
-/* a phone on its side has no room for a title bar above the player strip: its buttons stand on the left */
-@media (max-height: 500px) and (orientation: landscape) {
-  body.in-game .brand-title { display: none; }
-  body.in-game.world-3d .topbar, body.in-game .topbar { left: calc(8px + env(safe-area-inset-left)); right: auto; top: 50px; width: auto; height: auto; padding: 0; background: none !important; border: 0; }
-  body.in-game .topbar-controls { flex-direction: column; align-items: flex-start; gap: 6px; }
-}
 .hero-mini-curse { position:absolute; right:-6px; top:-6px; z-index:2; width:17px; height:17px; display:grid; place-items:center; font-size:11px; line-height:1; background:#d8ecff; border:1px solid #35506e; border-radius:50%; animation:shackled 1.6s ease-in-out infinite; }
 @keyframes shackled { 50% { transform:translateY(-2px) rotate(-8deg); } }
 @media (prefers-reduced-motion: reduce) { .hero-mini-curse { animation:none; } }
