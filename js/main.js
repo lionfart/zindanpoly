@@ -683,10 +683,10 @@ function offerInvite() {
   if (!code) return;
   if (code === (STATE?.roomId ?? sess?.roomId)) INVITED_TO = null; // already in that room
   else if (STATE?.status === 'finished') takeInvite(code);
-  else if (STATE) {
+  else if (STATE || sess) { // in a match, or still looking for the last one
     inviteBar.querySelector('strong').textContent = code;
     inviteBar.hidden = false;
-  } else if (!sess) {
+  } else {
     INVITED_TO = null;
     showInvite(code);
   }
