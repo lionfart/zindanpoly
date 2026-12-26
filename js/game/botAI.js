@@ -96,7 +96,7 @@ function schedule(engine, broadcast, meta, delayMs, fn) {
 function scheduleStep(engine, broadcast, gen, delayMs) {
   const cur = engine.getCurrentPlayer();
   if (!cur || !cur.isBot) return false;
-  const scene = Math.max(engine.lastSet?.at || 0, engine.lastCastle?.at || 0);
+  const scene = Math.max(engine.lastSet?.at || 0, engine.lastCastle?.at || 0, engine.awake?.at || 0);
   if (scene && engine.players.some((p) => !p.isBot)) delayMs = Math.max(delayMs, scene + SET_SCENE_MS - Date.now());
   schedule(engine, broadcast, { label: 'stepBotTurn', kind: 'chain', playerId: cur.id, chainGen: gen }, delayMs, () =>
     BotAI._step(engine, broadcast, gen)
@@ -106,6 +106,9 @@ function scheduleStep(engine, broadcast, gen, delayMs) {
 
 /** Would one more level turn this deed into a castle? */
 const makesCastle = (engine, tile) => Number(engine.settings.castles && tile.type === 'dungeon' && [2, 4].includes(engine.boardState[tile.index].level));
+
+/** A bot takes the harder fight when it is healthy and strong enough to win about two times out of three. */
+const dares = (bot, choice, power) => Boolean(choice.hard) && bot.hp >= bot.maxHp * 0.6 && power >= choice.hard.power - 6;
 
 function tileChoiceFallback(type) {
   return type === 'rival_dungeon' ? 'pay_toll' : type === 'curse_altar' ? 'accept' : 'pass';
@@ -303,6 +306,9 @@ class BotAI {
         if (c.id !== combat.id || c.stage === 'BATTLE') return;
         if ((c.passedPlayerIds || []).includes(bot.id)) return;
 
+        // Gold means nothing once somebody has won, so a rival feeds the dragon with what it can spare
+        while (c.feast && bot.gold >= c.feast.cost + 80 && Math.random() < 0.85 && engine.feedDragon(bot.id).ok) broadcastCallback();
+
         let totals = engine.getCombatTotals();
         const isOwnerOfDungeon = c.ownerId === bot.id;
         const fighterIsLeader = fighter.level >= 5 || fighter.level >= bot.level + 2;
@@ -497,6 +503,7 @@ class BotAI {
     let totals = engine.getCombatTotals();
     if (!combat.botFighterPrepped) {
       combat.botFighterPrepped = true;
+      for (const id of Object.keys(combat.feast?.gear || {})) engine.buyFinalGear(fighter.id, id);
       if ((!totals.isWinning || combat.boss) && !fighter.skillUsedThisTurn) {
         engine.useClassSkill(fighter.id);
         totals = engine.getCombatTotals();
@@ -668,7 +675,9 @@ class BotAI {
       } else if (ch.type === 'unowned_dungeon') {
         const myPower = engine.getPlayerCombatBreakdown(current.id).total + 3.5;
         const monsterPower = ch.metrics.monsterPower;
-        if (myPower >= monsterPower) {
+        if (dares(current, ch, myPower)) {
+          choose('fight_hard');
+        } else if (myPower >= monsterPower) {
           choose('fight');
         } else if (current.gold >= ch.price + 50) {
           choose('buy');
@@ -680,7 +689,9 @@ class BotAI {
         choose(act);
       } else if (ch.type === 'rival_dungeon') {
         const myPower = engine.getPlayerCombatBreakdown(current.id).total + 3.5;
-        if (myPower >= ch.monsterPower || current.gold < ch.toll) {
+        if (dares(current, ch, myPower)) {
+          choose('fight_hard');
+        } else if (myPower >= ch.monsterPower || current.gold < ch.toll) {
           choose('fight');
         } else {
           choose('pay_toll');

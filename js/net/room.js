@@ -653,6 +653,8 @@ const ACTIONS = {
   auto_skill_sequence: (e, id) => e.autoSkillSequence(id),
   set_skill_sequence: (e, id, { sequence }) => e.setSkillSequence(id, Array.isArray(sequence) ? sequence.map(String) : []),
   claim_conquest: (e, id) => e.claimConquest(id),
+  feed_dragon: (e, id) => e.feedDragon(id),
+  buy_final_gear: (e, id, { item }) => e.buyFinalGear(id, text(item)),
   auto_equip: (e, id, { enabled }) => e.setAutoEquip(id, enabled),
   queue_battle_step: (e, id, { combatId, round, step, tapAt }) => e.queueBattleStep(id, combatId, round, step, typeof tapAt === 'number' ? tapAt : null),
   combat_action: (e, id, { action }) => e.combatAction(id, String(action || '')),

@@ -1,5 +1,6 @@
 import {companionMove, companionPose, companionEffect, companionFinish} from './companionMotion.js';
 import {signature, monsterEffect, monsterPose} from './monsterMotion.js';
+import {PALETTE, elementOf, elementOfColor, paintSpell, paintImpact, paintBlessing, paintSlash, paintSpoils} from './spellArt.js';
 // One normalized beat per action. Distances here use the same floor coordinates as the stage.
 export const CONTACT = 0.49;
 const TAU = 2 * Math.PI;
@@ -24,6 +25,8 @@ const colors = {
 const melee = new Set(['sweep','stab','hammer','rage','poison','crush','claw']);
 const support = new Set(['defend','heal','regrowth','shield']);
 const heavy = new Set(['crush','hammer','rage']);
+// drawn in spellArt.js
+const SPELLS = new Set(['fireball','meteor','thunder','smite','ice_lance','drain','skull','arcane']);
 
 // costumes share the moves of their hero
 const plain = (sprite) => String(sprite ?? '').split('~')[0];
@@ -143,33 +146,11 @@ function crest(g,x,y,color) {
 }
 
 // Rising support auras, also used by class powers before a fight.
-function aura(g, x, t, style, color) {
-  const r = 22*ease(t,0,.32);
-  ring(g,x,0,r,color,1.8,.23);
-  if (style === 'defend' || style === 'shield') {
-    const radius = 27 * ease(t,0,.24);
-    ring(g,x,-24,radius,color,1.6);
-    for (let i=0;i<6;i++) {
-      const a = i*TAU/6 + t;
-      const xx = x+Math.cos(a)*radius, yy = -24+Math.sin(a)*radius;
-      mote(g,xx,yy,3,'#fff');
-      if (style === 'shield') note(g,xx,yy,i%2 ? '#ff96dc' : '#97faff');
-    }
-  } else if (style === 'heal') {
-    light(g,x,-28,30,'#ffc04b');
-    crest(g,x,-38-t*23,'#ffe67b');
-    for (let j=-2;j<=2;j++) {
-      const h = 36+18*Math.cos(j*4+t*8);
-      path(g,'#ffffaf',1,[[x+j*8,-3],[x+j*8,-h]]);
-    }
-  } else if (style === 'regrowth') {
-    for (let j=0;j<15;j++) {
-      const a = j*2.4+t*7;
-      const xx=x+Math.sin(a)*21, yy= -((t*62+j*9)%58);
-      path(g,j%2 ? color : '#fff981',2,[[xx,yy],[xx+Math.cos(a)*5,yy-3]]);
-      mote(g,xx+1,yy-2,3,color);
-    }
-  }
+function aura(g, x, t, style) {
+  g.save();
+  g.translate(x, 0);
+  paintBlessing(g, style, t);
+  g.restore();
 }
 
 function slash(g,m,t) {
@@ -181,23 +162,19 @@ function slash(g,m,t) {
   if (style==='stab' || style==='poison') {
     for (const sign of (style==='poison' ? [-1,1] : [1])) {
       const cut = u => [x+d*(u*50-33),y+sign*(u*21-13)];
-      const pts = [cut(Math.max(0,f*1.85-.94)),cut(Math.min(1,f*1.85))];
-      path(g,color,5,pts);
-      path(g,'#fff',1.4,pts);
+      const from = Math.max(0,f*1.85-.94), to = Math.min(1,f*1.85);
+      paintSlash(g, Array.from({length:9},(_,i)=>cut(mix(from,to,i/8))), style==='poison' ? PALETTE.poison : PALETTE.nature, .85);
     }
     return;
   }
   const r = style==='hammer' || style==='crush' ? 33 : 28;
-  const a = -1.85 + f*3.65;
-  for (let i=0;i<15;i++) {
-    const k = i/15;
-    const pt = theta => [x+d*(Math.cos(theta)*r-r+4),y+Math.sin(theta)*r];
-    const angle = a-k*1.69;
-    if (angle < -1.85) continue;
-    const pts = [pt(angle),pt(angle-.15)];
-    path(g,color,7*(1-k)+.2,pts);
-    path(g,'#fffce1',2.4*(1-k)+.2,pts);
+  const a = -1.85 + f*3.65, C = PALETTE[elementOf(style)];
+  const pts = [];
+  for (let i=0;i<=20;i++) {
+    const angle = a-i*.085;
+    if (angle >= -1.85) pts.push([x+d*(Math.cos(angle)*r-r+4), y+Math.sin(angle)*r]);
   }
+  paintSlash(g, pts, C, (style==='hammer' || style==='crush' || style==='rage' ? 1.25 : 1)*Math.min(1,(1-f)*3));
   if (style==='rage') {
     for (let j=0;j<9;j++) mote(g,x-d*(12+j*3),-j*3-(t*110+j*11)%24,3,j%2?color:'#ffb157');
   }
@@ -246,29 +223,16 @@ function missile(g,m,tx,t) {
   const x0 = releasePose.x+d*scale*(arrow?15:style==='chord'?9:staff?8+14*Math.sin(releasePose.angle):14);
   const y0 = -scale*(arrow?18:style==='chord'?13:staff?16+15*Math.cos(releasePose.angle):22);
   const y1 = -m.height;
+  if (SPELLS.has(style)) return paintSpell(g,m,tx,t,{from:[x0,y0],release,contact:CONTACT,height:m.height});
   if (t<release) {
     light(g,x0,y0,5+15*t/release,color);
     if (!arrow) ring(g,x0,y0,12*(1-t/release)+1,'#fff8b2',1);
     return;
   }
-  if (style==='drain' && t>=CONTACT) {
-    for (let j=0;j<3;j++) {
-      const s=ramp(t,CONTACT+j*.045,.91+j*.04);
-      const x=mix(tx,origin,s), y=mix(y1,y0,s)-Math.sin(s*Math.PI)*(16+j*8);
-      light(g,x,y,9,color);
-      mote(g,x,y,3,'#ffebff');
-    }
-    return;
-  }
   if (t>CONTACT) return;
-  if (style==='thunder') {
-    const pts = Array.from({length:10},(_,i)=>[tx+Math.sin(i*17+t*50)*7,mix(-124,-4,i/9)]);
-    path(g,color,5,pts); path(g,'#fff',1.6,pts);
-    return;
-  }
   const arc = arrow ? 2 : style==='thorn' ? -12 : 11;
   const point = u => [mix(x0,tx,u),mix(y0,y1,u)-Math.sin(Math.PI*u)*arc];
-  const [x,y] = style==='meteor' ? [tx-d*40*(1-f),mix(-100,y1,f)] : point(f);
+  const [x,y] = point(f);
   if (style==='thorn') {
     const pts=[];
     for (let i=0;i<=20;i++) {
@@ -286,26 +250,11 @@ function missile(g,m,tx,t) {
   } else if (arrow) {
     const dy=(y1-y0)/Math.max(1,Math.abs(tx-x0));
     const pts=[[x-d*29,y-29*dy],[x,y]];
-    if (style==='ice_lance') {
-      path(g,color,6,pts);
-      for (let i=0;i<8;i++) mote(g,x-i*4*d,y+Math.cos(i*8+t*40)*5,2,color);
-    }
+    light(g,x-10*d,y,22,color);
+    for (let j=1;j<9;j++) mote(g,x-d*(26+j*5),y-dy*(26+j*5)+Math.sin(j*4+t*40)*2,2.6-j*.25,j%2?'#fffbd0':color); // a bright wake
     path(g,'#fffee6',1.7,pts);
     path(g,color,2,[[x-7*d,y-4],[x,y],[x-7*d,y+4]]);
     path(g,color,2,[[x-31*d,y-3],[x-25*d,y],[x-31*d,y+3]]);
-  } else {
-    for (let j=10;j>=0;j--) {
-      const [a,b] = style==='meteor' ? [x-j*d*2,y-j*4] : point(Math.max(0,f-j*.035));
-      mote(g,a,b+Math.sin(j*4+t*35)*2,Math.max(1,8-j),j<3?'#ffe6af':color);
-    }
-    light(g,x,y,16,color);
-    const r=style==='fireball' || style==='meteor' ? 14 : 9;
-    mote(g,x,y,r,color); mote(g,x,y,r*.6,'#fffadc');
-    if (style==='skull' || style==='drain') {
-      mote(g,x,y,12,'#dcc5ff'); mote(g,x,y+6,7,'#e9d5ff');
-      for (const j of [-3,3]) mote(g,x+j,y,3,'#341654');
-    }
-    if (style==='arcane') ring(g,x,y,10,'#ceeeff',1.4);
   }
 }
 
@@ -343,22 +292,12 @@ export function paintMotion(g,m,t) {
     for (const x of targets) missile(g,m,x,t);
   }
   if (!m.self && t>=CONTACT) {
-    const v = ramp(t,CONTACT,.92);
-    g.globalAlpha = 1-v;
+    const v = ramp(t,CONTACT,.95), element = m.signature ? elementOfColor(color) : elementOf(style);
+    g.globalAlpha = 1;
     for (const [i,x] of targets.entries()) {
-      const y = -(m.heights?.[i] ?? m.height);
-      light(g,x,y,20+12*v,color);
-      if (heavy.has(style)) {
-        ring(g,x,-1,4+v*47,color,2,.2);
-        for (let i=-3;i<=3;i++) mote(g,x+i*(5+v*9),-Math.sin(v*Math.PI)*((i*i*13)%17+3),3,'#eea451');
-      }
-      for (let i=0;i<(m.critical?16:10);i++) {
-        const a=i*2.4;
-        const pt=r=>[x+Math.cos(a)*r,y+Math.sin(a)*r+v*v*9];
-        const r=(10+v*25)*(.6+(i%4)*.21);
-        path(g,i%2 ? color : '#fff9d9',2.3-v,[pt(r*.53),pt(r)]);
-      }
-      if (style==='ice_lance') ring(g,x,y,8+v*19,'#92f7ff',2);
+      paintImpact(g, x, -(m.heights?.[i] ?? m.height), v, element, {
+        power: (m.critical ? 1.35 : 1)*(m.signature ? .8 : heavy.has(style) || style==='meteor' ? 1.2 : 1), seed:i*17, floor:heavy.has(style) || m.critical || style==='meteor' ? -1 : null
+      });
     }
   }
   g.restore();
@@ -536,8 +475,9 @@ export function bossHall(g,time,ground,rage) {
 }
 
 export function scatterLoot(g,burst,age) {
-  const {canvas,x,y,duration}=burst, t=age/duration;
+  const {canvas,x,y,floor,duration}=burst, t=age/duration;
   if(t<0 || t>=1) return;
+  g.save();
   g.save();
   g.translate(x,y);
   g.imageSmoothingEnabled=false;
@@ -548,20 +488,7 @@ export function scatterLoot(g,burst,age) {
     const size=10*(1-t);
     g.drawImage(canvas,i*20,j*20,20,20,dx,dy,size,size);
   }
-  g.globalAlpha=1-ease(t,.78,1);
-  for(let i=0;i<14;i++){
-    const q=ramp(t,i*.009,.92);
-    const xx=(i-7)*8*q, yy=35-(1-q)*30-4*q*(1-q)*(41+i*19%37);
-    if(i===4 || i===8){
-      g.save();g.translate(xx,yy);g.rotate(.28*Math.sin(8*q+i));
-      g.fillStyle='#fadb76';g.fillRect(-5,-8,10,16);g.fillStyle='#423062';g.fillRect(-4,-7,8,14);
-      mote(g,0,0,4,'#c8a2ff');g.restore();
-    }else{
-      const w=1+3*Math.abs(Math.cos(18*q+i));
-      g.fillStyle='#b45715';g.fillRect(xx-w,yy-4,2*w,9);
-      g.fillStyle='#ffca2b';g.fillRect(xx-w,yy-4,2*w,7);
-      mote(g,xx-1,yy-2,2,'#fff9b6');
-    }
-  }
+  g.restore();
+  paintSpoils(g,x,floor,age,duration);
   g.restore();
 }

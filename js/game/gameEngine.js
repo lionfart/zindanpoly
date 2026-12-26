@@ -22,7 +22,8 @@ function councilDuration(humanCount, botFighter, final) {
   // The settled check closes this window as soon as everyone has answered, so a long limit costs nothing.
   if (botFighter || humanCount>1) return final ? 18000 : 15000;
   // Alone against bots the fighter can start at once with the button; this is time to compare their offers and cards.
-  return SOLO_COUNCIL_MS;
+  // The last fight adds shopping for it, so it keeps the longer window here too.
+  return final ? 18000 : SOLO_COUNCIL_MS;
 }
 const SOLO_COUNCIL_MS = 12000;
 const ACTION_MS = 430;
@@ -87,6 +88,19 @@ const SEAT_GRIT = [0, 0, 0, 2];
 const ROGUE_GOLD_DIV = 300;
 const ROGUE_GOLD_CAP = 3;
 
+// A harder fight by choice: the monster turns golden, the prize grows.
+const ELITE = { mul: 1.8, plus: 6, hp: 1.6, gold: 2, cards: 1, levels: 1 };
+const elitePower = (power) => Math.round(power * ELITE.mul) + ELITE.plus;
+
+// The last fight is where the gold left in the purses counts: rivals feed the dragon, the challenger gets ready.
+const FEED = { cost: 100, power: 4, hp: 15, max: 3 }; // max: portions per rival
+const FINAL_GEAR = {
+  phoenix: { art: 'util_phoenix_feather', name: 'Anka tüyü', cost: 200, short: 'Diriltir', desc: 'Düşersen bir kez %40 canla ayağa kalkarsın.' },
+  blade: { art: 'eq_excalibur', name: 'Bileme', cost: 150, short: '+3 güç', desc: 'Bu savaşta +3 güç.' },
+  guard: { art: 'sk_shield', name: 'Kalkan', cost: 100, short: '2 darbe', desc: 'İlk iki darbeyi durdurur.' }
+};
+const PHOENIX_HEALTH = 0.4, BLADE_POWER = 3, GUARD_CHARGES = 2;
+
 // Doubles pay on the spot: this much gold per pip of one die (4-4 pays 80G).
 const DOUBLES_GOLD = 20;
 
@@ -129,6 +143,7 @@ class GameEngine {
     this.sharedScreen = false; // several players take turns on one device
     this.lastSet = null; // the latest completed colour set, for its scene
     this.lastCastle = null; // the latest castle, for the same reason
+    this.awake = null; // somebody is one level short of the goal: the mountain erupts and the dragon takes off
 
     // Initialize board ownership state
     BOARD_TILES.forEach((tile) => {
@@ -552,6 +567,7 @@ class GameEngine {
     const p = this.getPlayerById(c.fighterId);
     p.tempPowerDebuff = 0;
     p.level = Math.max(1, this.winLevel - 1);
+    this.awake ||= { playerId: p.id, at: Date.now() }; // still one level short: the island stays awake
     p.hp = Math.max(p.hp, Math.ceil(p.maxHp * .5));
     this.activeCombat = this.finalRound = null;
     this.phase = 'POST_ACTION';
@@ -893,6 +909,7 @@ class GameEngine {
         price: metrics.price,
         conquestDiscountPrice: Math.round(metrics.price * 0.5),
         reward: tile.type === 'dungeon' ? this.dungeonReward(player.id, tile, metrics) : null,
+        hard: this._hardOffer(player.id, tile, metrics),
         metrics
       };
       return;
@@ -931,7 +948,8 @@ class GameEngine {
         ownerId: owner.id,
         ownerName: owner.name,
         toll: metrics.toll,
-        monsterPower: metrics.monsterPower
+        monsterPower: metrics.monsterPower,
+        hard: this._hardOffer(player.id, tile, metrics)
       };
       this.addLog(`⚔️ ${player.name}, ${owner.name} adlı oyuncunun zindanı olan **${tile.name}** (Seviye ${state.level}) karesine geldi! Ya ${metrics.toll}G haraç ödeyecek ya da Canavarla savaşacak!`, 'warning');
     } else {
@@ -1251,9 +1269,9 @@ class GameEngine {
         this.phase = 'POST_ACTION';
         return { ok: true };
       }
-      if (action === 'fight') {
+      if (action === 'fight' || (action === 'fight_hard' && choice.hard)) {
         this.pendingChoice = null;
-        this.startCombat(player, tile, 'unowned_conquest');
+        this.startCombat(player, tile, 'unowned_conquest', action === 'fight_hard');
         return { ok: true };
       }
       this.addLog(`${player.name}, ${tile.name} zindanına girmemeyi seçti.`, 'info');
@@ -1284,9 +1302,9 @@ class GameEngine {
         this.phase = 'POST_ACTION';
         return { ok: true };
       }
-      if (action === 'fight') {
+      if (action === 'fight' || (action === 'fight_hard' && choice.hard)) {
         this.pendingChoice = null;
-        this.startCombat(player, tile, 'rival_challenge');
+        this.startCombat(player, tile, 'rival_challenge', action === 'fight_hard');
         return { ok: true };
       }
     }
@@ -1679,24 +1697,30 @@ class GameEngine {
 
   // ==================== COMBAT & NEGOTIATION ====================
 
-  dungeonReward(fighterId, tile, metrics) {
+  dungeonReward(fighterId, tile, metrics, elite = false) {
     const win = rulesFor(tile.sprite).win || {};
     const monster = {
-      goldReward: Math.round(metrics.goldReward * (win.goldMul || 1)),
-      treasureDraws: tile.monster.treasureDraws
+      goldReward: Math.round(metrics.goldReward * (win.goldMul || 1) * (elite ? ELITE.gold : 1)),
+      treasureDraws: tile.monster.treasureDraws + (elite ? ELITE.cards : 0)
     };
     const payout = this.calculateHelperPayouts({ fighterId, monster }, []);
-    return { gold: payout.monsterGold, cards: payout.monsterCards + (win.cards || 0), levels: win.levels || 1 };
+    return { gold: payout.monsterGold, cards: payout.monsterCards + (win.cards || 0), levels: (win.levels || 1) + (elite ? ELITE.levels : 0) };
   }
 
-  startCombat(fighter, tile, mode = 'unowned_conquest') {
+  _hardOffer(fighterId, tile, metrics) {
+    if (!this.settings.eliteFights || tile.type !== 'dungeon') return null;
+    return { power: elitePower(metrics.monsterPower), reward: this.dungeonReward(fighterId, tile, metrics, true) };
+  }
+
+  startCombat(fighter, tile, mode = 'unowned_conquest', elite = false) {
     const final = mode === 'final_boss';
     const state = this.boardState[tile.index];
     const metrics = final ? { monsterPower: 12 + Math.ceil(this.winLevel * .8), goldReward: 300 } : this.getTileMetrics(tile.index);
+    if (elite) Object.assign(metrics, { monsterPower: elitePower(metrics.monsterPower), goldReward: metrics.goldReward * ELITE.gold });
     const owner = !final && state.ownerId ? this.getPlayerById(state.ownerId) : null;
     const rules = final ? {attack:'boss', win:{text:'Şampiyonluk'}} : rulesFor(tile.sprite);
     const boss = rules.attack === 'boss';
-    const hp = final ? 56 + 8 * this.winLevel : MONSTER_HP_BASE + metrics.monsterPower * MONSTER_HP_PER_POWER;
+    const hp = final ? 56 + 8 * this.winLevel : Math.round((MONSTER_HP_BASE + metrics.monsterPower * MONSTER_HP_PER_POWER) * (elite ? ELITE.hp : 1));
 
     // Fighter rolls a 1d6 Combat Spark roll (+1 if owning Shadow Dagger)
     const daggerBonus = this.ownsTileBySprite(fighter.id, 'item_dagger') ? 1 : 0;
@@ -1709,7 +1733,8 @@ class GameEngine {
     const startedAt = Date.now();
     this.activeCombat = {
       id: 'combat_' + Date.now() + '_' + (++this.combatSerial),
-      mode, boss, lateCards: [], supportPercent: SUPPORT_PERCENT,
+      mode, boss, elite, lateCards: [],
+      feast: final && this.settings.dragonFeast ? { ...FEED, fed: {}, gear: FINAL_GEAR, bought: {} } : null, supportPercent: SUPPORT_PERCENT,
       againstLeader: final || this.players.every(p=>p===fighter || fighter.level>p.level),
       stage: 'OTHERS_INTERVENTION', // Other players directly propose support offers or sabotage!
       helpRequested: true,
@@ -1752,6 +1777,7 @@ class GameEngine {
       extraBadGoldFromSabotage: 0,
       monster: {
         ...tile.monster,
+        ...(elite && { name: `Altın ${tile.monster.name}`, treasureDraws: tile.monster.treasureDraws + ELITE.cards }),
         goldReward: Math.round((metrics.goldReward || tile.monster.goldReward) * (rules.win?.goldMul || 1)),
         sprite: tile.sprite,
         rules
@@ -1772,9 +1798,58 @@ class GameEngine {
     this.phase = 'COMBAT_NEGOTIATION';
     const totals = this.getCombatTotals();
     this.addLog(
-      `⚔️ ZİNDAN SAVAŞI! **${fighter.name}** (Güç: ${totals.heroTotal}) vs **${tile.monster.name}** (Güç: ${totals.monsterTotal})! Diğer oyuncular savaşçıya **Destek Teklifi** sunabilir veya **Köstek** olabilir; **${fighter.name}** istediği teklifi kabul edebilir!`,
+      `⚔️ ${elite ? 'ZORLU SAVAŞ' : 'ZİNDAN SAVAŞI'}! **${fighter.name}** (Güç: ${totals.heroTotal}) vs **${this.activeCombat.monster.name}** (Güç: ${totals.monsterTotal})! Diğer oyuncular savaşçıya **Destek Teklifi** sunabilir veya **Köstek** olabilir; **${fighter.name}** istediği teklifi kabul edebilir!`,
       'combat'
     );
+  }
+
+  // ==================== THE LAST FIGHT: GOLD ON BOTH SIDES ====================
+
+  _feastOpen() {
+    const c = this.activeCombat;
+    return this.phase === 'COMBAT_NEGOTIATION' && c?.feast && c.stage !== 'BATTLE' ? c : null;
+  }
+
+  /** A rival throws a portion of gold to the dragon. It grows for this fight only. */
+  feedDragon(playerId) {
+    const c = this._feastOpen(), p = this.getPlayerById(playerId);
+    if (!c || !p) return { error: 'Ejderha şu anda beslenemez.' };
+    if (playerId === c.fighterId || c.helpers.some((h) => h.helperId === playerId)) return { error: 'Kendi savaştığın ejderhayı besleyemezsin!' };
+    if (c.helpOffers.some((o) => o.helperId === playerId)) return { error: 'Destek teklifin bekliyor.' };
+    if (c.passedPlayerIds.includes(playerId) && !c.saboteurIds.includes(playerId)) return { error: 'Bu savaşta hamleni zaten tamamladın!' };
+    const fed = c.feast.fed[playerId] || 0;
+    if (fed >= c.feast.max) return { error: 'Ejderha senden bu kadar yer.' };
+    if (p.gold < c.feast.cost) return { error: `Bir öğün ${c.feast.cost} Altın.` };
+    this.adjustGold(p, -c.feast.cost);
+    this.treasurePoolGold += c.feast.cost;
+    c.feast.fed[playerId] = fed + 1;
+    c.monsterCardBuffs += c.feast.power;
+    c.monsterHp += c.feast.hp;
+    c.monsterMaxHp += c.feast.hp;
+    if (!fed) p.stats.sabotagedCount += 1;
+    if (!c.sabotagedPlayerIds.includes(playerId)) c.sabotagedPlayerIds.push(playerId);
+    if (!c.actedPlayerIds.includes(playerId)) c.actedPlayerIds.push(playerId);
+    c.playerSabotageTotals[playerId] = (c.playerSabotageTotals[playerId] || 0) + c.feast.power;
+    if (!c.saboteurIds.includes(playerId)) c.playerDecisions[playerId] = { type: 'sabotage', label: `🍖 Besledi (+${c.playerSabotageTotals[playerId]})` };
+    c.interventions.push({ playerName: p.name, type: 'sabotage', feed: true, text: `${p.name} ejderhayı besledi (+${c.feast.power} güç)!` });
+    this.addLog(`🍖 **${p.name}** ejderhaya ${c.feast.cost} Altın yedirdi: +${c.feast.power} güç!`, 'danger');
+    return { ok: true, fed: fed + 1 };
+  }
+
+  /** The challenger spends gold on gear that lasts for this fight. */
+  buyFinalGear(playerId, id) {
+    const c = this._feastOpen(), p = this.getPlayerById(playerId);
+    if (!c || !p || playerId !== c.fighterId) return { error: 'Şu anda hazırlık yapılamaz.' };
+    const item = Object.hasOwn(FINAL_GEAR, id) ? FINAL_GEAR[id] : null;
+    if (!item || c.feast.bought[id]) return { error: 'Bu hazırlığı zaten yaptın.' };
+    if (p.gold < item.cost) return { error: `${item.name} ${item.cost} Altın.` };
+    this.adjustGold(p, -item.cost);
+    this.treasurePoolGold += item.cost;
+    c.feast.bought[id] = true;
+    if (id === 'blade') c.heroCardBuffs += BLADE_POWER;
+    c.interventions.push({ playerName: p.name, type: 'buff', cardId: item.art, text: `${p.name} hazırlandı: ${item.name}!` });
+    this.addLog(`🎒 **${p.name}** son savaş için hazırlandı: **${item.name}** (${item.short}).`, 'success');
+    return { ok: true };
   }
 
   offerSupport(helperId) {
@@ -2356,7 +2431,7 @@ class GameEngine {
     if (won) {
       // HERO WINS!
       fighter.stats.monstersSlain += 1;
-      if (c.mode !== 'final_boss') fighter.level += 1;
+      if (c.mode !== 'final_boss') fighter.level += 1 + (c.elite ? ELITE.levels : 0);
 
       const helpers = c.helpers && c.helpers.length > 0
         ? c.helpers
@@ -2756,7 +2831,9 @@ class GameEngine {
     }
     c.helpOffers = [];
     const fighter = this.getPlayerById(c.fighterId);
-    const units = [this._makeUnit('hero', fighter)];
+    const units = [this._makeUnit('hero', fighter)], gear = c.feast?.bought || {};
+    if (gear.guard) units[0].shield = GUARD_CHARGES;
+    if (gear.phoenix) units[0].phoenix = true;
     const pet = this._makePet(fighter);
     if (pet) {
       units[0].powerBonus -= pet.tileBonus;
@@ -2993,11 +3070,22 @@ class GameEngine {
     const p = this.getPlayerById(target.playerId);
     if (!p) return { dmg: 0, blocked: false, killed: false };
     p.hp -= d;
+    if (p.hp <= 0 && target.phoenix) {
+      target.phoenix = false;
+      p.hp = Math.ceil(p.maxHp * PHOENIX_HEALTH);
+      this.addLog(`🪶 Anka tüyü yandı: **${p.name}** küllerinden doğdu!`, 'highlight');
+      return { dmg: d, blocked: false, killed: false, revived: p.hp };
+    }
     if (p.hp <= 0) {
       this._unitDown(c, target);
       return { dmg: d, blocked: false, killed: true };
     }
     return { dmg: d, blocked: false, killed: false };
+  }
+
+  // A second entry behind the blow, so the screen shows the fall and the rise
+  _rise(u, r) {
+    return r.revived ? [{ uid: u.uid, name: u.name, heal: r.revived, revived: true }] : [];
   }
 
   _unitDown(c, u) {
@@ -3133,7 +3221,7 @@ class GameEngine {
               hit.stunned = true;
             }
           }
-          act.hits.push(hit);
+          act.hits.push(hit, ...this._rise(t, r));
         }
         const total = act.hits.reduce((s, h) => s + (h.dmg || 0), 0);
         parts.push(`${step.kind === 'rage' ? '⚔️ Saldırı' : `${step.icon} ${step.name}`}: ${total} hasar${act.hits.some((h) => h.crit) ? ' (KRİTİK!)' : ''}`);
@@ -3182,7 +3270,7 @@ class GameEngine {
         t.poison = { dmg: 4, rounds: 2 };
         hit.poisoned = true;
       }
-      act.hits.push(hit);
+      act.hits.push(hit, ...this._rise(t, r));
     };
     if (intent.windup) {
       Object.assign(act, { target: 'single', fx: 'heavy', step: 'monster_heavy' });
@@ -3196,7 +3284,7 @@ class GameEngine {
     const total = act.hits.reduce((s, h) => s + (h.dmg || 0), 0);
     const styleName = { single: 'Saldırı', double: 'Çifte Darbe', cleave: 'Alan Saldırısı', drain: 'Can Emme', poison: 'Zehirli Isırık', heavy: 'Ağır Darbe' }[style] || 'Saldırı';
     act.styleName = intent.windup ? 'Ağır Darbe' : styleName;
-    act.text = `👹 ${c.monster.name} ${act.styleName}: ${act.hits.map((h) => (h.countered ? `${h.name} KARŞILADI, canavar sersemledi` : h.blocked ? `${h.name} engelledi` : `${h.name} -${h.dmg}`)).join(', ') || total}`;
+    act.text = `👹 ${c.monster.name} ${act.styleName}: ${act.hits.map((h) => (h.countered ? `${h.name} KARŞILADI, canavar sersemledi` : h.blocked ? `${h.name} engelledi` : h.revived ? `${h.name} küllerinden doğdu` : `${h.name} -${h.dmg}`)).join(', ') || total}`;
     return act;
   }
 
@@ -3259,7 +3347,7 @@ class GameEngine {
         const r = this._hit(c, u, u.poison.dmg);
         [u.shield, u.defending] = keep;
         if (u.poison) u.poison.rounds -= 1;
-        record({ actor: u.uid, actorName: u.name, side: u.side, step: 'poison_tick', icon: '☠️', name: 'Zehir', hits: [{ uid: u.uid, name: u.name, dmg: r.dmg, killed: r.killed }], text: `☠️ ${u.name} zehirden -${r.dmg}` });
+        record({ actor: u.uid, actorName: u.name, side: u.side, step: 'poison_tick', icon: '☠️', name: 'Zehir', hits: [{ uid: u.uid, name: u.name, dmg: r.dmg, killed: r.killed }, ...this._rise(u, r)], text: `☠️ ${u.name} zehirden -${r.dmg}` });
         if (u.poison && u.poison.rounds <= 0) u.poison = null;
         if (this._battleOver(c)) break;
       }
@@ -3773,6 +3861,7 @@ class GameEngine {
     }
 
     this._gainGrit(player);
+    this._watchIsland();
     this.turnIndex = (this.turnIndex + 1) % this.players.length;
     if (this.turnIndex === 0) {
       this.round += 1;
@@ -3892,6 +3981,16 @@ class GameEngine {
     return { ...rest, answered: Object.keys(bids) };
   }
 
+  // Looked at between two turns, so its scene never lands in the middle of a move.
+  _watchIsland() {
+    const lead = this.players.reduce((a, b) => (b.level > a.level ? b : a));
+    if (lead.level < this.winLevel - 1) this.awake = null;
+    else if (!this.awake) {
+      this.awake = { playerId: lead.id, at: Date.now() };
+      this.addLog(`🌋 Ada uyanıyor! **${lead.name}** hedefe bir seviye uzakta.`, 'danger');
+    }
+  }
+
   // Like cards and events, grit never gives the last level: that one is won in a fight or by passing Start.
   _gainGrit(p) {
     if (!this.gritTurns || p.level > (p.turnStartLevel ?? p.level) || p.level >= this.winLevel - 1) return;
@@ -3938,6 +4037,7 @@ class GameEngine {
     move(this.auction, 'startedAt', 'endsAt');
     move(this.lastSet, 'at');
     move(this.lastCastle, 'at');
+    move(this.awake, 'at');
   }
 
   serialize() {
@@ -3989,6 +4089,7 @@ class GameEngine {
       auction: this._publicAuction(),
       lastSet: this.lastSet,
       lastCastle: this.lastCastle,
+      awake: this.awake,
       treasurePoolGold: this.treasurePoolGold,
       worldLapCount: this.worldLapCount || 0,
       monsterScaleBonus: this.monsterScaleBonus || 0,

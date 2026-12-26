@@ -35,6 +35,8 @@ export function hintFor(state, meId) {
     return c.goldAt ? ['timed', 'İbre altın bölgedeyken dokun: hamlen %25 güçlenir.'] : null;
   }
   if (c && state.phase === 'COMBAT_NEGOTIATION') {
+    if (c.feast && c.fighterId === meId) return ['gear', 'Altınını şimdi harca: bu savaşı kazanırsan maç senin.'];
+    if (c.feast && !c.passedPlayerIds.includes(meId)) return ['feast', 'Altınınla ejderhayı besle, şampiyonluğu engelle.'];
     if (c.fighterId === meId) return c.helpOffers?.length ? ['support', 'Destekçi yanında savaşır, zaferde altından pay alır.'] : null;
     return c.passedPlayerIds.includes(meId) ? null : ['side', 'Destek pay kazandırır. Köstek savaşçıyı durdurabilir ama düşersen kaybedersin.'];
   }

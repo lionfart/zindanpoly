@@ -56,7 +56,8 @@ dialog.party-panel { position: fixed; inset: 0; margin: auto; height: fit-conten
 
   /* reactions open beside their button instead of over the controls below */
   .emotes { flex-direction: row; align-items: flex-start; top: calc(var(--under-hud, 120px) + 38px); }
-  .map-view .emotes { flex-direction: row-reverse; top: calc(var(--under-hud, 120px) + 4px); }
+  .in-combat .emotes { top: calc(var(--notch) + 96px); } /* under the health bars */
+  .map-view:not(.in-combat) .emotes { flex-direction: row-reverse; top: calc(var(--under-hud, 120px) + 4px); }
   #emote-list { display: grid; grid-template-columns: repeat(4, 42px); padding: 6px; background: #120f21d9; border-radius: 14px; }
   .hud-layer:has(#card-tray:not([data-open=""])) .emotes, .hud-layer:has(.map-floating-popup[style*="block"]) .emotes,
   .hud-layer:has(#floating-log-drawer[style*="flex"], #floating-log-drawer[style*="block"]) .emotes { display: none; }
@@ -67,11 +68,6 @@ dialog.party-panel { position: fixed; inset: 0; margin: auto; height: fit-conten
   .floating-log-drawer .adventure-log-list { flex: 1 1 auto; min-height: 30px; max-height: none; height: auto; overflow-y: auto; }
   .floating-log-drawer #chat-form { flex: none; }
   .hud-layer:has(#floating-log-drawer:not([style*="none"])) .coach { display: none; }
-
-  /* help */
-  #rules-modal { padding: 8px; }
-  #rules-modal h2 { font: 400 26px/1 var(--display) !important; text-wrap: balance; }
-  #btn-close-rules { white-space: nowrap; flex: none; }
 
   /* a card with its details and its actions fits one screen */
   .ci-overlay .ci-close { min-height: 44px; }
@@ -131,6 +127,9 @@ dialog.party-panel { position: fixed; inset: 0; margin: auto; height: fit-conten
   .waiting-seat:not(.filled) { grid-template-rows: 1fr; }
   .waiting-seat:has(.seat-out) { padding-right: 34px; }
 
+  .rule-book { padding: 12px; }
+  .rule-book .rule-title { font-size: 32px; }
+
   /* loot: up to five cards side by side inside the screen */
   .lr-cards:has(.lr-slot:nth-child(4)) .lr-slot { --ss: 0.68; --sx: min(80px, calc((100vw - 92px) / 4)); }
   .lr-cards:has(.lr-slot:nth-child(3)):not(:has(.lr-slot:nth-child(4))) .lr-slot { --sx: min(100px, calc((100vw - 112px) / 2)); }
@@ -170,6 +169,18 @@ dialog.party-panel { position: fixed; inset: 0; margin: auto; height: fit-conten
   .waiting-seat { padding: 6px 3px; font-size: 12px; overflow-wrap: break-word; }
   .waiting-seat img { width: 40px !important; height: 40px !important; }
   .resume-row { margin-bottom: 9px; }
+  /* rule cards: the picture on the left, its words and buttons on the right */
+  .rule-book { width: min(calc(100vw - 16px), 780px); max-height: calc(100dvh - 10px); padding: 10px; }
+  .rule-deck { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+  .rule-picture { width: auto; height: min(calc(100dvh - 38px), 62vw * 220 / 320, 270px); }
+  .rule-side { grid-template-rows: 1fr auto auto; gap: 6px; }
+  .rule-words { align-self: center; min-height: 0; padding: 40px 2px 0; }
+  .rule-book .rule-title { font-size: 30px; }
+  .rule-text { font-size: 14px; line-height: 1.35; }
+  .rule-nav { grid-template-columns: 42px 1fr 1.2fr; gap: 6px; }
+  .rule-nav button { min-height: 42px; padding: 0 4px; }
+  .rule-nav .rule-next { font-size: 25px; }
+  .rule-close { top: 14px; right: 14px; }
   .autopilot-bar { bottom: calc(64px + env(safe-area-inset-bottom)); }
 
   /* one row on top; under it the bag on the left and the decision on the right */

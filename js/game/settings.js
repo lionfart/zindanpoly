@@ -4,6 +4,8 @@ const ROOM_SETTINGS = {
   timedStrike: { icon: '🎯', name: 'Zamanlamalı vuruş', desc: 'İbre altın bölgedeyken seçilen hamle %25 daha güçlü olur.' },
   counter: { icon: '🛡️', name: 'Karşı hamle', desc: 'Canavarlar ağır darbeye hazırlanır. Hedef doğru anda savunursa canavar sersemler.' },
   dragonPhases: { icon: '🐉', name: 'Evreli ejderha', desc: 'Final üç evrede oynanır ve 10 tur sürer.' },
+  eliteFights: { icon: '💀', name: 'Zorlu savaş', desc: 'Zindanda isteyen güçlenmiş altın canavarla savaşır, kazanırsa fazladan seviye ve iki kat altın alır.' },
+  dragonFeast: { icon: '🍖', name: 'Ejderhayı besle', desc: 'Finalde rakipler altınla ejderhayı güçlendirir, savaşçı altınla hazırlanır.' },
   auctions: { icon: '🔨', name: 'Açık artırma', desc: 'İki turda bir sahipsiz bir tapu için herkes gizli teklif verir.' },
   botTrades: { icon: '🤝', name: 'Bot takası', desc: 'Botlar setlerini tamamlamak için tapu alır ve takas önerir.' },
   castles: { icon: '🏰', name: 'Kaleler', desc: 'Zindanın 3. seviyede kaleye, 5. seviyede büyük kaleye dönüşür. Haraç 2 ve 2,5 katına çıkar.' },

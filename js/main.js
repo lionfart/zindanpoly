@@ -9,6 +9,7 @@ import { CAMERAS, ZindanVisualEngine } from './worldRenderer.js';
 import { monsterSprite, signature } from './monsterMotion.js';
 import { chibiPortraitURL } from './chibi.js';
 import { showHint, dismissHint } from './coach.js';
+import { cardFor, createRuleBook, lessonSeen } from './ruleCards.js';
 import { createLink } from './net/link.js';
 import { normaliseCode } from './net/roomUtils.js';
 import { HERO_CLASSES, BOARD_TILES } from './game/boardData.js';
@@ -295,6 +296,17 @@ function setupTableRules() {
   document.getElementById('close-table-rules').onclick = () => dialog.close();
   dialog.addEventListener('click', (e) => (e.target === dialog ? dialog.close() : toggleRule(e)));
   document.getElementById('waiting-rules').addEventListener('click', toggleRule);
+}
+
+// ==================== RULE CARDS ====================
+const ruleBook = createRuleBook(document.getElementById('rules-modal'), { onTurn: () => window.retroAudio.playStep() });
+function openRules(at, then) {
+  const me = STATE?.players.find((p) => p.id === getEffectiveActorId());
+  const look = PROFILE.look.hero === 'classic' ? '' : '~' + PROFILE.look.hero;
+  ruleBook.open({
+    at, then, settings: STATE?.settings || TABLE_RULES, goal: STATE?.winLevel || getSelectedWinLevel(),
+    hero: me?.sprite || CONFIG.heroClasses[SELECTED_CLASS].sprite + look
+  });
 }
 
 // ==================== HINTS AND REACTIONS ====================
@@ -599,16 +611,17 @@ function setupEventListeners() {
     });
   }
 
-  const rulesModal = document.getElementById('rules-modal');
   document.getElementById('btn-rules').addEventListener('click', () => {
-    rulesModal.style.display = 'flex';
-  });
-  document.getElementById('btn-close-rules').addEventListener('click', () => {
-    rulesModal.style.display = 'none';
+    window.retroAudio.playStep();
+    openRules(cardFor(STATE, getEffectiveActorId()));
   });
 
   document.getElementById('btn-quick-play').addEventListener('click', () => {
     window.retroAudio.playBuy();
+    if (lessonSeen()) startQuickMatch();
+    else openRules('goal', startQuickMatch);
+  });
+  function startQuickMatch() {
     const playerName = playerNameInput.value.trim() || 'Maceracı';
     socket.emit(
       'create_room',
@@ -622,7 +635,7 @@ function setupEventListeners() {
         }
       }
     );
-  });
+  }
 
   document.getElementById('btn-create-room').addEventListener('click', () => {
     window.retroAudio.playCoin();
@@ -927,6 +940,9 @@ socket.on('game_state', (newState) => {
     closeCardInspect();
     closeDeedDialog();
   }
+  // newcomers read the cards while the room fills up, and the match never starts behind them
+  if (newState.status === 'lobby' && prevState?.status !== 'lobby' && !lessonSeen()) openRules('goal');
+  if (newState.status === 'playing' && prevState?.status === 'lobby') ruleBook.close();
   JOINING = false;
   autopilotBar.hidden = newState.status !== 'playing' || !newState.players.some((p) => p.autopilot && newState.myPlayerIds.includes(p.id));
   if (newState.status === 'finished') forgetSeat(newState.roomId);
@@ -2019,6 +2035,8 @@ function propertyDecision(choice, me) {
     `<button class="deed-btn ${color}${primary?' dock-primary':''}" onclick="sendTileChoice('${action}')" ${disabled?'disabled':''}>${label}${hint?`<small>${hint}</small>`:''}</button>`;
   const pass = button('pass','Geç');
   const buy = button('buy',`Satın al · ${m.price}G`,costHint(m.price,me.gold),'positive',tile.type!=='dungeon',me.gold<m.price);
+  // a golden monster: harder to beat, a better prize
+  const hard = choice.hard ? `<button class="deed-btn elite" onclick="sendTileChoice('fight_hard')"${tipAttr(`Altın canavar çok daha güçlü ve dayanıklı. Kazanırsan +${choice.hard.reward.levels} seviye, +${choice.hard.reward.gold}G ve ${choice.hard.reward.cards} kart. Kaybedersen ceza aynı.`)}>💀 Zorlu · ${choice.hard.power}<small>+${choice.hard.reward.levels} sv. · +${choice.hard.reward.gold}G</small></button>` : '';
   const odds = `Gücün <b>${me.combatBreakdown.total} + zar</b> · Canavar <b>${m.monsterPower}</b>`;
   if (choice.type==='unowned_asset') {
     return frame(`Gücün <b>+${m.combatProvided}</b> · Kira <b>${purchase.toll}G</b>`,buy+pass);
@@ -2028,12 +2046,12 @@ function propertyDecision(choice, me) {
     const win = `Zaferde +${reward.levels} sv. · +${reward.gold}G`;
     const fight = button('fight','Savaş',`Tapu ${choice.conquestDiscountPrice}G`,'negative',true);
     return frame(`${odds} · Haraç <b>${purchase.toll}G</b>${purchase.fullSet?' · Tam set':''}`,
-      fight+buy+pass, `<small>${win} · Paran yeterse tapuyu alırsın</small>`);
+      fight+hard+buy+pass, `<small>${win} · Paran yeterse tapuyu alırsın</small>`);
   }
   if (choice.type==='rival_dungeon') {
     const debt = me.gold<choice.toll;
     return frame(`${escapeHtml(choice.ownerName)} · ${odds}`,
-      button('fight','Savaş','Kazanırsan ücretsiz','negative',debt)+
+      button('fight','Savaş','Kazanırsan ücretsiz','negative',debt)+hard+
       button('pay_toll',`Haraç · ${choice.toll}G`,debt && me.ownedCount?'Mülkün satılabilir':costHint(choice.toll,me.gold),'gold',!debt));
   }
   if (choice.type==='own_property') {
@@ -2271,6 +2289,9 @@ function buildCombatArenaHTML(combat, actorId) {
   let power = `<span class="power-pair"${tipAttr('Takımların toplam gücü')}><b>${totals.heroTotal}</b> / <b>${totals.monsterTotal}</b> güç</span>`;
   let title = 'Savaş hazırlığı';
   let body = '';
+  const feast = combat.feast, fedByMe = feast?.fed[actorId] || 0;
+  const feed = feast && me ? `<button class="side-choice feed" ${fedByMe >= feast.max || me.gold < feast.cost || myOffer ? 'disabled' : ''} onclick="triggerFeedDragon()"${tipAttr(`Ejderhaya ${feast.cost}G yedir: bu savaşta +${feast.power} güç ve +${feast.hp} can kazanır. En fazla ${feast.max} kez.`)}>
+      <strong>🍖 Besle · ${feast.cost}G</strong><small>+${feast.power} güç <i class="pips" style="--n:${fedByMe}"></i></small></button>` : '';
   if (isFighter) {
     const opening = final && elapsedMs < 3200;
     const skill = CLASS_SKILL_INFO[me.heroClass];
@@ -2281,9 +2302,14 @@ function buildCombatArenaHTML(combat, actorId) {
         ${tipAttr(`${o.helperName} yanında savaşır. Zaferde ${share}G alır, kartlar sende kalır.`)}>
         <strong>${escapeHtml(o.helperName.replace(/ \(Bot\)$/,''))}</strong><small>+${o.helperPower} güç · ${share}G pay</small>
       </button>`).join('');
-    body = `${invitations ? `<div class="side-options">${invitations}</div>` : ''}
+    const gear = feast ? `<div class="final-gear">${Object.entries(feast.gear).map(([id, g]) => {
+      const own = feast.bought[id];
+      return `<button class="gear-choice" aria-pressed="${Boolean(own)}" ${own || me.gold < g.cost ? 'disabled' : ''} onclick="triggerFinalGear('${id}')"${tipAttr(g.desc)}>
+        <img src="${relicURL(g.art)}" alt=""><strong>${escapeHtml(g.name)}</strong><small>${escapeHtml(g.short)}</small><b>${own ? '✓' : g.cost + 'G'}</b></button>`;
+    }).join('')}</div>` : '';
+    body = `${gear}${invitations ? `<div class="side-options">${invitations}</div>` : ''}
       <div class="fight-start">
-        <span class="fight-note"${tipAttr(rules.loseText || combat.monster.badStuff)}>${offers.length ? 'Başlatınca kalan teklifler kapanır.' : final ? 'Yenilirsen bir seviye kaybedersin.' : helpers.length ? `${helpers.length} destekçi yanında` : 'Hazırsan hemen başla.'}</span>
+        <span class="fight-note"${tipAttr(rules.loseText || combat.monster.badStuff)}>${offers.length ? 'Başlatınca kalan teklifler kapanır.' : final ? (feast ? `Kesende <b class="purse">${me.gold}G</b> · ` : '') + 'Yenilirsen bir seviye kaybedersin' : helpers.length ? `${helpers.length} destekçi yanında` : 'Hazırsan hemen başla.'}</span>
         ${!me.skillUsedThisTurn && skill ? classSkillBtn(skill) : ''}
         ${actBtn('btn-red','⚔️',opening ? 'Uyanıyor…' : 'Savaşa başla','triggerStartBattle()', {primary:true,disabled:opening,tipText:'Beklemeden başlat (Boşluk)'})}
       </div>`;
@@ -2292,7 +2318,7 @@ function buildCombatArenaHTML(combat, actorId) {
     body = `<div class="fight-note">Ayakta kalırsan zafer payın ${reward}G.</div>`;
   } else if (isSaboteur) {
     title = 'Canavarın yanındasın';
-    body = `<div class="fight-note">${totals.coalition ? 'İttifak · Canavara +2 güç' : 'Ayakta kalırsan ganimetten pay alabilirsin.'}</div>`;
+    body = `<div class="fight-note">${totals.coalition ? 'İttifak · Canavara +2 güç' : 'Ayakta kalırsan ganimetten pay alabilirsin.'}</div>${feed && `<div class="side-options">${feed}</div><div class="fight-note">Kesende <b class="purse">${me.gold}G</b></div>`}`;
   } else if (myOffer) {
     title = 'Destek teklifi gönderildi';
     body = `<div class="fight-note">${escapeHtml(fighter.name)} karar veriyor · Zafer payın ${reward}G</div>`;
@@ -2305,16 +2331,17 @@ function buildCombatArenaHTML(combat, actorId) {
     const goldRisk = me.sabotageRisk ?? Math.min(me.gold, Math.max(40, Math.round(me.gold * .25)));
     const risk = [goldRisk && `${goldRisk}G`, me.hand?.length && '1 kart', me.level > 1 && '1 seviye'].filter(Boolean).join(' · ');
     title = `${fighter.name} savaşıyor`;
-    body = `<div class="side-options">
+    body = `<div class="side-options${feed ? ' four' : ''}">
         <button class="side-choice ally" ${blocked ? 'disabled' : ''} onclick="triggerProposeHelpOffer()"${tipAttr(`Kabul edilirse +${me.combatBreakdown.total} güç katarsın. Zaferden %${percent} pay alırsın.`)}>
           <strong>Destek öner</strong><small>${blocked ? 'Köstek oynadın' : `Zaferde +${reward}G`}</small>
         </button>
         <button class="side-choice rival" ${lock ? 'disabled' : ''} onclick="triggerJoinMonster()"${tipAttr('Canavarla birlikte savaş. Kazanırsan ganimetten pay alabilirsin.')}>
           <strong>Köstek</strong><small>${lock || 'Canavara katıl'}</small>
         </button>
+        ${feed}
         <button class="side-choice" onclick="triggerPassCombatIntervention()"><strong>Pas</strong><small>Seyirci kal</small></button>
       </div>
-      ${risk && !lock ? `<div class="fight-note"><b>Köstek</b> olarak düşersen kaybın · ${risk}</div>` : ''}`;
+      ${risk && !lock ? `<div class="fight-note">${feast ? `Kesende <b class="purse">${me.gold}G</b> · ` : ''}<b>Köstek</b> olarak düşersen kaybın · ${risk}</div>` : ''}`;
   }
   return `<div class="fight-panel">${hotseatHTML}
     <div class="fight-head"><strong>${escapeHtml(title)}</strong>${power}${timer}</div>
@@ -2537,7 +2564,7 @@ window.triggerClassSkill = function () {
 
 window.sendTileChoice = function (action, targetPlayerId = null) {
   if (action === 'buy' || action === 'upgrade') window.retroAudio.playBuy();
-  else if (action === 'fight') window.retroAudio.playCombatStart();
+  else if (action === 'fight' || action === 'fight_hard') window.retroAudio.playCombatStart();
   else window.retroAudio.playStep();
 
   socket.emit(
@@ -2559,6 +2586,18 @@ window.triggerAcceptHelpOffer = function (helperId) {
     { helperId, actorId: getEffectiveActorId() },
     errToast
   );
+};
+
+window.triggerFeedDragon = function () {
+  window.retroAudio.playCoin();
+  buzz(14);
+  socket.emit('feed_dragon', { actorId: getEffectiveActorId() }, errToast);
+};
+
+window.triggerFinalGear = function (item) {
+  window.retroAudio.playBuy();
+  buzz(14);
+  socket.emit('buy_final_gear', { actorId: getEffectiveActorId(), item }, errToast);
 };
 
 window.triggerPassCombatIntervention = function () {

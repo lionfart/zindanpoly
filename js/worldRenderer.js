@@ -1,6 +1,7 @@
 import {placePawns, pawnAt, drawPawn, drawTether} from './boardPlayers.js';
 import {World3D} from './world3d/world.js';
 import {castleTier} from './world3d/build.js';
+import {elementOf, elementOfColor} from './spellArt.js';
 import {paintRelicCast} from './relicMotion.js';
 import {activeCompanion} from './companionArt.js';
 import {summonMark} from './companionMotion.js';
@@ -16,6 +17,29 @@ import { combatReach } from './chibi.js';
 import { bossHall, impactTime, finisher, scatterLoot, CONTACT, attackPlan, samplePose, paintMotion, paintPower } from './combatMotion.js';
 import { monsterSprite } from './monsterMotion.js';
 import { drawCharHD, bodySpan } from './chars.js';
+
+// The hour of the evening a match has reached, by its leader: day, sunset in the middle, night, and then the waking island
+function hourOf(state) {
+  if (state.awake || state.finalRound) return 3;
+  const share = (Math.max(...state.players.map((p) => p.level)) - 1) / Math.max(1, state.winLevel - 2);
+  return Math.min(2, share < 0.5 ? share * 2 : 1 + (share - 0.5) / 0.35);
+}
+// What a blow throws around in the battle ground, by element
+const STRIKES = {
+  steel: { color: '#ffb457', sparks: 16, up: 2.6, wide: 2.8 },
+  fire: { color: '#ff6a1c', sparks: 30, up: 3.4, wide: 3, light: 1.5, size: 0.1, life: 0.6 },
+  ice: { color: '#7fdcff', sparks: 22, up: 2, wide: 2.4, fall: 6, size: 0.09, light: 1.1 },
+  storm: { color: '#9db4ff', sparks: 26, up: 2.6, wide: 4, light: 2.2, beam: 1.1, life: 0.34 },
+  holy: { color: '#ffd25a', sparks: 24, up: 3.6, wide: 1.8, fall: 2.4, light: 1.5, beam: 1.5, life: 0.6 },
+  shadow: { color: '#b468ff', sparks: 20, up: 1.8, wide: 1.8, fall: 1, light: 1.1, life: 0.55 },
+  poison: { color: '#8fe83a', sparks: 20, up: 1.8, wide: 1.6, fall: 1.4, light: 0.9 },
+  nature: { color: '#7df06a', sparks: 20, up: 2.2, wide: 2, fall: 3, light: 0.9 },
+  arcane: { color: '#7aa8ff', sparks: 22, up: 2.2, wide: 2.8, fall: 2.4, light: 1.3 },
+  sound: { color: '#ff8adb', sparks: 18, up: 2, wide: 2.6, fall: 2.4, light: 1 }
+};
+const SKY = { thunder: 0.34, meteor: 0.26, smite: 0.22 }; // how much a spell lights up the whole screen
+// Portions the last dragon has been given so far
+const portions = (c) => Object.values(c.feast?.fed || {}).reduce((sum, n) => sum + n, 0);
 
 export function getBiomeIdForTile(tile) {
   if (!tile) return 'meadow';
@@ -450,7 +474,7 @@ export class ZindanVisualEngine {
         Object.assign(this.battle, {
           monHpShown: c.monsterHp, monHpGhost: c.monsterHp, monTarget: c.monsterHp,
           heroHpShown: hp, heroHpGhost: hp, heroTarget: hp, monKO: false, finale:null, burst:null, entered:this.time,
-          phase: c.dragonPhase || 1, phaseAt: 0, fly: 0,
+          phase: c.dragonPhase || 1, phaseAt: 0, fly: 0, fed: portions(c), feedings: [],
           queue: [], motion: null, hits: {}, pendingDeaths: new Set(), heroFlash: 0, monFlash: 0, heroLunge: 0, monLunge: 0
         });
         this.framing = null;
@@ -470,6 +494,7 @@ export class ZindanVisualEngine {
             this.relicBursts.push({ id:iv.cardId, enemy, reduced, start:this.time, x });
             continue;
           }
+          if (iv.feed) { this.feedDragonScene(c, i - this.lastInterventionCount); continue; }
           if (iv.offerOf || this.powerBurst?.start === this.time) continue; // a proposal has no combat effect until accepted
           // on whoever joined, or on the side a power strengthens
           const all = this.roster(c), joined = newState.players.find((p) => p.name === iv.playerName)?.id, foe = iv.type === 'sabotage';
@@ -523,6 +548,11 @@ export class ZindanVisualEngine {
     this.later(afterFight ? 2.2 : 1.8, () => { w.shake = 1; w.burst(w.keeps[set.group], '#ffd54a', 30, 1.2); w.coins(w.keeps[set.group], 22); });
   }
 
+  // Somebody rolling or walking keeps the camera, and the whole map stays the whole map: both scenes can be seen from there.
+  mayCelebrate() {
+    return !this.dice3D.rolling && !this.travelling && this.cameraMode !== 'map';
+  }
+
   // A deed has become a castle: the same look around it, a little shorter.
   celebrateCastle({ playerId, tileIndex: i, great }, state) {
     const owner = state.players.find((p) => p.id === playerId), w = this.world;
@@ -530,8 +560,7 @@ export class ZindanVisualEngine {
     this.boardMoment = null;
     const banner = { title: `🏰 ${owner.name.replace(/ \(Bot\)$/, '')} ${great ? 'büyük kale' : 'kale'} kurdu`, subtitle: `Haraç artık ${state.boardState[i].metrics.toll}G`, color: owner.color, age: 0, maxAge: 2.4 };
     if (!w) { this.activeBanner = banner; return; }
-    // somebody already rolling or walking keeps the camera
-    if (!this.dice3D.rolling && !this.travelling) this.festival = { i, start: this.time };
+    if (this.mayCelebrate()) this.festival = { i, start: this.time };
     this.activeBanner = banner;
     window.retroAudio?.setDone?.();
     this.later(1.5, () => { w.shake = 0.8; w.burst(i, '#ffd54a', 30, 1.2); w.coins(i, great ? 22 : 12); });
@@ -585,7 +614,7 @@ export class ZindanVisualEngine {
 
   combatScale(c, uid) {
     if (uid === c.fighterId) return 1.58;
-    if (uid === 'monster' && c.mode==='final_boss') return 1.65;
+    if (uid === 'monster' && c.mode==='final_boss') return 1.65 * (1 + 0.022 * (this.battle.fed || 0));
     if (uid === 'monster') return /dragon|hydra|treant|golem/.test(monsterSprite(c)) ? 1.52 : 1.78;
     if(String(uid).startsWith('pet_')){
       const pets=c.units?.filter(u=>u.kind==='pet') || [];
@@ -615,6 +644,13 @@ export class ZindanVisualEngine {
     const k = this.combatScale(c, uid), fly = monster && this.battle.phase > 1 ? this.battle.fly : 0;
     return { top: span.top * k + fly, mid: span.mid * k + fly, fly };
   }
+  // Light and sparks of a blow in the 3D battle ground behind the fighters. height: stage units over the floor
+  strikeLight(c, uid, element, power = 1) {
+    if (!this.world3d || this.combatFocus < 0.5) return;
+    const how = STRIKES[element] || STRIKES.steel, unit = 0.0273, mid = this.arenaRect?.mid ?? 190;
+    this.world.strike((this.teamUnitX(c, uid) - mid) * unit, this.bodyAt(c, uid).mid * unit * 0.62, how.color, { ...how, light: (how.light || 1) * power, sparks: Math.round(how.sparks * power) });
+  }
+
   // An effect on a combatant stands on the same floor and is as big as the body it surrounds.
   fxOn(mod, c, uid, opts = {}) {
     const { top, fly } = this.bodyAt(c, uid), foe = uid === 'monster' || c.units?.find((u) => u.uid === uid)?.side === 'monster';
@@ -665,6 +701,7 @@ export class ZindanVisualEngine {
         const label = (a.combo?.team ? 'Takım · ' : '') + (a.combo?.name || '') || (a.step !== 'attack' && a.actor !== 'monster' && a.step !== 'poison_tick' ? a.name : '');
         if (label && (!a.split || a.first)) this.spawnStageText(ax, GROUND_Y - 62, label, a.combo?.team ? '#ffe27a' : m.color, true);
         if (a.combo?.team) { B.skillFlash = { a: 0.45, col: m.color }; this.fxOn(FX.holyPillar, c, a.actor, { skip: .5, grow: .8 }); }
+        if (!passive && SKY[m.style]) B.skillFlash = { a: SKY[m.style], col: m.color }; // the sky answers
         if (!passive && !m.self) window.retroAudio?.playSwing?.(!m.close);
         else if (a.step === 'defend' || a.step === 'shield') window.retroAudio?.block?.();
       });
@@ -698,8 +735,16 @@ export class ZindanVisualEngine {
           }
           if (h.heal || h.blocked || h.shield) {
             if (h.heal) window.retroAudio?.heal?.();
+            this.strikeLight(c, h.uid, h.heal ? (m.style === 'regrowth' ? 'nature' : 'holy') : 'ice', .55);
             if (h.blocked) window.retroAudio?.block?.();
             if (h.heal) this.spawnStageText(x, GROUND_Y - 46, '+' + h.heal, '#4ade80');
+            if (h.revived) {
+              this.fxOn(FX.holyPillar, c, h.uid, { skip: .3, grow: 1 });
+              this.spawnStageText(x, GROUND_Y - 72, 'DİRİLDİ!', '#ffcf6a', true);
+              B.screenFlash = .16;
+              this.buzz([30, 40, 80]);
+              window.retroAudio?.levelUp?.();
+            }
             if (h.blocked) {
               this.fxOn(FX.shieldBlock, c, h.uid, { grow: .8 });
               this.spawnStageText(x, GROUND_Y - 50, 'ENGEL', '#7dd3fc', true);
@@ -708,6 +753,7 @@ export class ZindanVisualEngine {
           }
           if (!h.dmg) continue;
           damage = true;
+          this.strikeLight(c, h.uid, passive ? 'poison' : m.signature ? elementOfColor(m.color) : elementOf(m.style), passive ? .4 : m.critical ? 1.5 : 1);
           if (h.drained) this.spawnStageText(ax, GROUND_Y - 44, '+' + h.drained, '#63e8b4');
           if (h.poisoned || passive) this.fxOn(FX.poisonCloud, c, h.uid, { skip: .35, grow: .6, maxAge: .6 });
           const tint = passive ? '#86efac' : h.crit ? '#ffe36b' : a.side === 'hero' ? '#fff' : '#ff8e84';
@@ -949,8 +995,8 @@ export class ZindanVisualEngine {
     canvas.width=canvas.height=240;
     const g=canvas.getContext('2d');
     g.scale(2,2);
-    drawCharHD(g,monsterSprite(c),{x:60,y:96,face:-1,scale:this.combatScale(c,'monster'),t:this.time+x*.01});
-    this.battle.burst={start:this.time,canvas,x,y,duration:c.boss?1.1:.82};
+    (c.elite ? this.drawGolden.bind(this) : drawCharHD)(g,monsterSprite(c),{x:60,y:96,face:-1,scale:this.combatScale(c,'monster'),t:this.time+x*.01});
+    this.battle.burst={start:this.time,canvas,x,y,floor:GROUND_Y,duration:c.boss?1.1:.82};
     this.spawnStageText(184, GROUND_Y - 44, 'ZAFER!', '#fde047', true);
     this.loots = [];
   }
@@ -1258,11 +1304,18 @@ export class ZindanVisualEngine {
     if (!w.track || w.tiles.length !== config.boardTiles.length) w.load(config.boardTiles);
     if (prev?.roomId !== next.roomId) { w.slots.clear(); w.builds.clear(); w.structureKey = ''; w.cam = null; w.focus.pos = null; }
     w.setMood(next.omen?.id || 'calm');
+    w.setHour(hourOf(next), !prev || prev.roomId !== next.roomId);
     if (!prev || prev.roomId !== next.roomId) return;
     if (next.omen && next.omen.round !== prev.omen?.round) {
       this.activeBanner = { title: `${next.omen.icon} ${next.omen.name}`, subtitle: next.omen.desc, color: next.omen.color, age: 0, maxAge: 3.4 };
       w.shake = 1;
       window.retroAudio?.omen?.(next.omen.id);
+    }
+    if (next.awake && !prev.awake && !prev.finalRound) {
+      const lead = next.players.find((p) => p.id === next.awake.playerId);
+      this.activeBanner = { title: '🌋 Ada uyanıyor', subtitle: `${lead?.name.replace(/ \(Bot\)$/, '')} hedefe bir seviye uzakta`, color: '#ff8a4a', age: 0, maxAge: 3 };
+      if (this.mayCelebrate()) this.festival = { peak: true, start: this.time };
+      this.later(0.5, () => { w.erupt(1); window.retroAudio?.dragon?.(); });
     }
     for (const p of next.players) {
       const old = prev.players.find((q) => q.id === p.id);
@@ -1352,7 +1405,7 @@ export class ZindanVisualEngine {
     if (!f) return null;
     const progress = (this.time - f.start) / 2.5;
     if (progress >= 1 || this.combatFocus > 0.4) this.festival = null;
-    return !this.festival || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? null : { i: f.i, progress };
+    return !this.festival || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? null : { i: f.i, peak: f.peak, progress };
   }
 
   renderWorld(dt) {
@@ -1529,11 +1582,7 @@ export class ZindanVisualEngine {
       const t = w.track.tiles[pop.tileIndex];
       const pt = t && w.project([t.x + t.n[0] * 0.2, t.y + 1.75 + pop.age * 0.9, t.z + t.n[1] * 0.2], W, H);
       if (!pt) continue;
-      const pop0 = Math.min(1, pop.age * 9), out = Math.min(1, (1.6 - pop.age) * 3);
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, out);
-      this.drawHighResText(ctx, pop.text, pt.sx, pt.sy, pop.color, Math.round((15 + 6 * Math.sin(pop0 * Math.PI)) * ratio * pop0));
-      ctx.restore();
+      this.drawBattleText(ctx, { txt: pop.text, age: pop.age, color: pop.color, big: true }, pt.sx, pt.sy, { grow: ratio * .8, life: 1.6, view: { x0: 0, x1: W } });
     }
     const i = this.hoveredTileIndex;
     if (i >= 0 && this.selectedTileIndex < 0 && !this.travelling && !this.isDraggingMap && Date.now() - this.lastTouchAt > 700) {
@@ -1739,11 +1788,11 @@ export class ZindanVisualEngine {
         if (c) {
           const fp = this.state.players.find((p) => p.id === c.fighterId);
           this.cineSnap = {
-            boss:c.boss, final:c.mode==='final_boss', fighterName: c.fighterName, fighterColor: fp ? fp.color : '#4ade80', heroMax: fp ? fp.maxHp : 100,
+            boss:c.boss, final:c.mode==='final_boss', elite:c.elite, fighterName: c.fighterName, fighterColor: fp ? fp.color : '#4ade80', heroMax: fp ? fp.maxHp : 100,
             monsterName: c.monster.name, sprite:monsterSprite(c), monMax: c.monsterMaxHp, round: Math.min(c.round || 1, c.maxRounds || 8), rounds: c.maxRounds || 8,
             heroTotal: c.totals ? c.totals.heroTotal : 0, monsterTotal: c.totals ? c.totals.monsterTotal : 0,
             poison: c.units?.find((u) => u.kind === 'monster')?.poison, shield: Boolean(c.units?.find((u) => u.uid === c.fighterId)?.shield),
-            helpers: (c.helpers || []).map((h) => h.helperName), sabotage: c.monsterCardBuffs || 0, tileName: c.tileName, tileIndex: c.tileIndex
+            helpers: (c.helpers || []).map((h) => h.helperName), fed: portions(c) * (c.feast?.power || 0), sabotage: (c.monsterCardBuffs || 0) - portions(c) * (c.feast?.power || 0), tileName: c.tileName, tileIndex: c.tileIndex
           };
         }
       }
@@ -2018,7 +2067,8 @@ export class ZindanVisualEngine {
     for (const ft of this.floatingTexts) {
       const sx = L.ox + ft.x * s;
       const sy = L.oy + ft.y * s;
-      this.drawHighResText(vctx, ft.txt, sx, sy, ft.color, ft.big ? (fight ? 22 : 17) : 16);
+      if (fight) this.drawBattleText(vctx, ft, sx, sy);
+      else this.drawHighResText(vctx, ft.txt, sx, sy, ft.color, ft.big ? 17 : 16);
     }
   }
 
@@ -2110,6 +2160,39 @@ export class ZindanVisualEngine {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, cx, y + h / 2 + 0.5);
+    ctx.restore();
+  }
+
+  // Words and numbers in a fight: they pop up, stay readable on any ground and never leave the visible part of the stage.
+  drawBattleText(ctx, ft, x, y, { grow = 1, life = .84, view = this.stageView } = {}) {
+    const number = /^[+-]\d/.test(ft.txt), crit = ft.txt.endsWith('!') && number, k = ft.age;
+    const size = (crit ? 44 : number ? (ft.big ? 34 : 28) : ft.big ? 27 : 22) * grow;
+    const pop = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : k < .1 ? .45 + 8.5 * k : k < .2 ? 1.3 - 3 * (k - .1) : 1;
+    ctx.save();
+    ctx.font = `800 ${size}px 'Chakra Petch', sans-serif`;
+    const half = (ctx.measureText(ft.txt).width / 2) * 1.04 + 10 * grow, reach = half * Math.max(1, pop);
+    if (view && view.x1 - view.x0 > reach * 2) x = Math.max(view.x0 + reach, Math.min(view.x1 - reach, x));
+    ctx.globalAlpha *= Math.max(0, Math.min(1, (life - k) * 6));
+    ctx.translate(x, Math.max(size * .8, y));
+    ctx.scale(pop, pop);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    if (crit) { // a jagged star behind it
+      ctx.fillStyle = '#c2260e';
+      ctx.beginPath();
+      for (let i = 0; i < 24; i++) { const r = (i % 2 ? .62 : 1) * (half + 6), a = (i / 24) * Math.PI * 2 + .1; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * .62); }
+      ctx.fill();
+    }
+    ctx.lineWidth = size * .3;
+    ctx.strokeStyle = '#150a1c';
+    ctx.strokeText(ft.txt, 0, 0);
+    const shine = ctx.createLinearGradient(0, -size * .5, 0, size * .5);
+    shine.addColorStop(0, '#ffffff');
+    shine.addColorStop(.5, ft.color);
+    shine.addColorStop(1, ft.color);
+    ctx.fillStyle = number || ft.big ? shine : ft.color;
+    ctx.fillText(ft.txt, 0, 0);
     ctx.restore();
   }
 
@@ -2282,8 +2365,8 @@ export class ZindanVisualEngine {
       }
       if(u.summon) summonMark(g,x,GROUND_Y,this.time,sprite);
       if (monster && c.intent?.heavy && c.stage === 'BATTLE' && !active && !u.stun) this.drawWindup(g, x, scale, this.bodyAt(c, id).mid);
-      drawCharHD(g, sprite, { x, y: GROUND_Y - fly, face, t: this.time + home * .01,
-        pose, recoil, scale, flash: age < .1 ? .22 * (1 - age / .1) : 0,
+      (monster && c.elite ? this.drawGolden.bind(this) : drawCharHD)(g, sprite, { x, y: GROUND_Y - fly, face, t: this.time + home * .01,
+        pose, recoil, scale, flash: age < .13 ? .33 * (1 - age / .13) * Math.min(1.2, hit.force) : 0,
         crown: false, burn: monster && c.monsterCardBuffs > 0, slow: u.stun });
       if (!leader && !u.preview && !pose && age > .24) {
         const hp = player?.hp ?? u.hp;
@@ -2302,6 +2385,10 @@ export class ZindanVisualEngine {
       m.clock=this.time + m.origin*.01;
       paintMotion(g, m, t);
       g.restore();
+    }
+    if (c.feast) {
+      B.fed += (portions(c) - B.fed) * .05;
+      this.drawFeedings(g, c);
     }
     if(this.relicBursts?.length) {
       this.relicBursts = this.relicBursts.filter(b=>this.time-b.start < (b.reduced ? .44 : .78));
@@ -2329,6 +2416,71 @@ export class ZindanVisualEngine {
       g.restore();
     }
     if(B.burst) scatterLoot(g,B.burst,this.time-B.burst.start);
+  }
+
+  // Gold flies into the dragon's mouth, and with every portion it grows a little.
+  feedDragonScene(c, order) {
+    const wait = order * .22;
+    this.battle.feedings.push({ start: this.time + wait });
+    this.battleAt(wait + .62, () => {
+      const B = this.battle, mine = B.meals = (B.meals || 0) + 1;
+      B.meal = (B.meal || 0) + (c.feast?.power || 0);
+      this.stageShake = Math.max(this.stageShake, .14);
+      this.battleAt(.3, () => {
+        if (B.meals !== mine) return; // the next portion is already on its way down: one sum for all of them
+        this.spawnStageText(this.teamUnitX(c, 'monster') - 34, GROUND_Y - this.bodyAt(c, 'monster').top * .72, `+${B.meal} GÜÇ`, '#ffb14a', true);
+        B.meal = 0;
+        this.fxOn(FX.fireRing, c, 'monster', { grow: .55, maxAge: .8 });
+        this.stageShake = Math.max(this.stageShake, .22);
+        window.retroAudio?.dragon?.();
+      });
+    });
+  }
+  drawFeedings(g, c) {
+    const B = this.battle, x1 = this.teamUnitX(c, 'monster') - 12, y1 = GROUND_Y - this.bodyAt(c, 'monster').top * .82;
+    B.feedings = B.feedings.filter((f) => this.time - f.start < .8);
+    for (const f of B.feedings) for (let j = 0; j < 9; j++) {
+      const t = (this.time - f.start - j * .025) / .6;
+      if (t <= 0 || t >= 1) continue;
+      const x = 150 + (j % 3) * 5 + (x1 - 150 - (j % 3) * 5) * t, y = GROUND_Y - 6 + (y1 - GROUND_Y + 6) * t - Math.sin(t * Math.PI) * (34 + j * 3), w = .8 + 2.2 * Math.abs(Math.cos(t * 15 + j));
+      g.fillStyle = '#a8590f'; g.fillRect(x - w, y - 2, w * 2, 6);
+      g.fillStyle = j % 2 ? '#ffd23d' : '#ffe88a'; g.fillRect(x - w, y - 3, w * 2, 5);
+    }
+  }
+
+  // The harder monster of a dungeon: the same drawing turned to gold, in a glow with rising sparks.
+  drawGolden(g, sprite, o) {
+    const k = Math.max(1, Math.abs(g.getTransform().a)), size = 210, cx = size / 2, cy = size * .8;
+    const [a, b] = this.goldSheets ||= [0, 1].map(() => document.createElement('canvas'));
+    const px = Math.ceil(size * k);
+    for (const s of [a, b]) if (s.width !== px) s.width = s.height = px;
+    const ga = a.getContext('2d'), gb = b.getContext('2d');
+    ga.setTransform(1, 0, 0, 1, 0, 0); ga.clearRect(0, 0, px, px); ga.setTransform(k, 0, 0, k, 0, 0);
+    drawCharHD(ga, sprite, { ...o, x: cx, y: cy });
+    gb.setTransform(1, 0, 0, 1, 0, 0);
+    gb.globalCompositeOperation = 'copy'; gb.drawImage(a, 0, 0);
+    gb.globalCompositeOperation = 'lighter'; gb.fillStyle = '#2a251d'; gb.fillRect(0, 0, px, px); // dark coats shine too
+    gb.globalCompositeOperation = 'color'; gb.fillStyle = '#ffb52a'; gb.fillRect(0, 0, px, px);
+    gb.globalCompositeOperation = 'overlay'; gb.fillStyle = 'rgba(255,222,120,.45)'; gb.fillRect(0, 0, px, px);
+    gb.globalCompositeOperation = 'destination-in'; gb.drawImage(a, 0, 0);
+    gb.globalCompositeOperation = 'source-over';
+    const x = Math.round(o.x), y = Math.round(o.y), mid = 26 * o.scale, beat = .5 + .5 * Math.sin(this.time * 3);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    const r = 46 * o.scale, glow = g.createRadialGradient(x, y - mid, 4, x, y - mid, r);
+    glow.addColorStop(0, `rgba(255,190,60,${.42 + .14 * beat})`);
+    glow.addColorStop(1, 'rgba(255,150,20,0)');
+    g.fillStyle = glow;
+    g.fillRect(x - r, y - mid - r, r * 2, r * 2);
+    g.globalCompositeOperation = 'source-over';
+    g.drawImage(b, x - cx, y - cy, size, size);
+    for (let j = 0; j < 10; j++) {
+      const t = (this.time * .55 + j * .173) % 1, s = 1 + (j % 3) * .5;
+      g.globalAlpha = Math.sin(t * Math.PI);
+      g.fillStyle = j % 2 ? '#fff3b0' : '#ffc22e';
+      g.fillRect(x + Math.sin(j * 2.4 + this.time * .6) * 20 * o.scale, y - 4 - t * 58 * o.scale, s, s);
+    }
+    g.restore();
   }
 
   // The monster gathers itself for a heavy blow
@@ -2789,6 +2941,9 @@ export class ZindanVisualEngine {
     const slow=m?.critical ? Math.max(0,1-Math.abs((this.time-m.start)/m.duration-CONTACT)*2) : 0;
     const zoom=window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : slow*slow*(portrait ? .13 : .135)+(portrait ? .035*Math.min(1,B.punch) : 0);
     const focusX=Math.min(.78,Math.max(.22,.5+((m?.target ?? mid)-mid)/(150*aspect)));
+    // what the zoom leaves on the screen: the words of the fight stay inside it
+    const seen = srcW / (1 + zoom), x0 = srcX + (srcW - seen) * focusX;
+    this.stageView = { x0, x1: x0 + seen };
     ctx.drawImage(this.stageCanvas,srcX,0,srcW,srcH,dx-zoom*dw*focusX,dy-zoom*dh*.66,dw*(1+zoom),dh*(1+zoom));
     if (open) this.arenaRect.zoom = zoom;
     // cinematic letterbox shading
@@ -2852,9 +3007,9 @@ export class ZindanVisualEngine {
     const heroHp = B.heroHpShown ?? snap.heroMax;
     const monHp = B.monHpShown ?? snap.monMax;
     const heroSub = `Güç ${snap.heroTotal}${snap.helpers.length ? '  🛡️ ' + snap.helpers.join(', ') : ''}${snap.shield ? '  🧊 Kalkan' : ''}`;
-    const monSub = `${snap.poison ? '☠️ Zehir ' + snap.poison.dmg + '×' + snap.poison.rounds + '  ' : ''}${B.monStun > 0 ? '💫 Sersem  ' : ''}${snap.sabotage ? '+' + snap.sabotage + ' Köstek  ' : ''}Güç ${snap.monsterTotal}`;
+    const monSub = `${snap.poison ? '☠️ Zehir ' + snap.poison.dmg + '×' + snap.poison.rounds + '  ' : ''}${B.monStun > 0 ? '💫 Sersem  ' : ''}${snap.fed ? '🍖 +' + snap.fed + '  ' : ''}${snap.sabotage ? (snap.sabotage > 0 ? '+' : '') + snap.sabotage + ' Köstek  ' : ''}Güç ${snap.monsterTotal}`;
     this.drawFightBar(ctx, dx + pad, by, barW, barH, heroHp, B.heroHpGhost ?? heroHp, snap.heroMax, '#15803d', '#4ade80', snap.fighterName, heroSub, 1, u);
-    this.drawFightBar(ctx, dx + dw - pad - barW, by, barW, barH, monHp, B.monHpGhost ?? monHp, snap.monMax, '#991b1b', '#f87171', snap.monsterName, monSub, -1, u);
+    this.drawFightBar(ctx, dx + dw - pad - barW, by, barW, barH, monHp, B.monHpGhost ?? monHp, snap.monMax, snap.elite ? '#9a5d0c' : '#991b1b', snap.elite ? '#ffcb45' : '#f87171', snap.monsterName, monSub, -1, u);
 
     // round medallion
     const mr = 30 * u;
@@ -2888,10 +3043,11 @@ export class ZindanVisualEngine {
         ctx.globalAlpha=ease*Math.min(1,age*3,(2.65-age)*2);
         const title=snap.final?'KADİM EJDERHA':snap.monsterName.toLocaleUpperCase('tr');
         ctx.textAlign='center';ctx.textBaseline='middle';
-        ctx.font='900 '+Math.round((portrait?20:27)*u)+'px Georgia, serif';
-        ctx.lineWidth=5*u;ctx.strokeStyle='#280916';ctx.fillStyle='#ffe1a2';
-        const ty=portrait ? Math.max(20*u,dy-27*u) : dy+dh*.322;
-        ctx.strokeText(title,cx,ty,dw*.46);ctx.fillText(title,cx,ty,dw*.46);
+        ctx.font='400 '+Math.round((portrait?36:46)*u)+"px 'Jersey 10', 'Chakra Petch', sans-serif";
+        ctx.lineWidth=7*u;ctx.lineJoin='round';ctx.strokeStyle='#280916';ctx.fillStyle='#ffd98a';
+        const ty=portrait ? Math.max(my+76*u,dy-27*u) : dy+dh*(compact ? .44 : .322);
+        const wide=dw*(portrait ? .84 : .46);
+        ctx.strokeText(title,cx,ty,wide);ctx.fillText(title,cx,ty,wide);
         ctx.restore();
       }
     }
@@ -2900,14 +3056,15 @@ export class ZindanVisualEngine {
       ctx.save();
       ctx.globalAlpha = Math.min(1, age * 5, (1.9 - age) * 3);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = '900 ' + Math.round(30 * u) + 'px Georgia, serif';
-      ctx.lineWidth = 6 * u; ctx.strokeStyle = '#280916'; ctx.fillStyle = B.phase === 3 ? '#ff9a5a' : '#ffe1a2';
+      ctx.font = '400 ' + Math.round(48 * u) + "px 'Jersey 10', 'Chakra Petch', sans-serif";
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 7 * u; ctx.strokeStyle = '#280916'; ctx.fillStyle = B.phase === 3 ? '#ff9a5a' : '#ffe1a2';
       const text = B.phase === 3 ? 'ZEMİN ÇÖKÜYOR' : 'EJDERHA HAVALANDI', ty = dy + dh * .2;
       ctx.strokeText(text, cx, ty, W * .92); ctx.fillText(text, cx, ty, W * .92);
       ctx.restore();
     }
-    // location ribbon under the frame
-    this.drawHighResBadge(ctx, String(snap.tileName || '').toLocaleUpperCase('tr'), cx, open ? my + mr + 13 * u : dy + dh - 1, open ? '#ffe2ae' : '#fca5a5', 'rgba(12, 9, 20, 0.95)', Math.round(13 * u));
+    // location ribbon under the frame; on a low screen it makes room for the names of the moves once the blows fall
+    if (!(compact && live)) this.drawHighResBadge(ctx, String(snap.tileName || '').toLocaleUpperCase('tr'), cx, open ? my + mr + 13 * u : dy + dh - 1, open ? '#ffe2ae' : '#fca5a5', 'rgba(12, 9, 20, 0.95)', Math.round(13 * u));
 
     // announcement banner (combat start etc.) at arena centre
     if (this.activeBanner) {

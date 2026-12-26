@@ -18,7 +18,17 @@ const MOODS = {
   stars: { sun: [0.9, 1.12, 1.8], sky: [0.34, 0.38, 0.8], ground: [0.2, 0.2, 0.42], fog: '#2a3a8c', top: '#070a2a', low: '#2b3f9c', a: '#141b52', b: '#4f73d6', moon: '#e2ecff', grade: [0.98, 1, 1.08], stars: 2.2, near: 60, span: 95 },
   gold: { sun: [2.1, 1.55, 0.86], sky: [0.5, 0.44, 0.58], ground: [0.42, 0.3, 0.28], fog: '#9a6a6c', top: '#3d2a68', low: '#d98a6a', a: '#5b3a72', b: '#d99a86', moon: '#fff0c0', grade: [1.05, 1, 0.93], stars: 0.3, near: 64, span: 95 }
 };
+// A match is one evening: daylight at the start, the sun sets as the levels rise, the last hour belongs to the mountain.
+const HOURS = [
+  { sun: [1.98, 1.76, 1.36], sky: [0.5, 0.6, 0.88], ground: [0.36, 0.33, 0.36], fog: '#6c9fd6', top: '#1f5cb8', low: '#7fbbea', a: '#4684c8', b: '#d6eaff', moon: '#fff4cc', grade: [1.02, 1.01, 0.99], stars: 0, near: 72, span: 115 },
+  { sun: [2.25, 1.24, 0.7], sky: [0.6, 0.44, 0.64], ground: [0.42, 0.27, 0.32], fog: '#a8627e', top: '#3a2c7c', low: '#f08a78', a: '#6a3f86', b: '#ff9f92', moon: '#ffdca6', grade: [1.03, 0.99, 0.97], stars: 0.25, near: 64, span: 98 },
+  { ...MOODS.calm, sun: [1.3, 1.1, 0.96], sky: [0.38, 0.42, 0.8], ground: [0.22, 0.18, 0.33], top: '#120d36', low: '#4a368a', a: '#1a1645', b: '#6a57ad' },
+  { sun: [1.72, 0.94, 0.7], sky: [0.44, 0.32, 0.54], ground: [0.44, 0.19, 0.2], fog: '#4a2142', top: '#140a1e', low: '#562440', a: '#26122e', b: '#8a4450', moon: '#ff7450', grade: [1.05, 0.98, 0.96], stars: 0.9, near: 56, span: 88 }
+];
+const blend = (a, b, k) => Object.fromEntries(Object.keys(a).map((n) => [n, Array.isArray(a[n]) ? mix3(a[n], b[n], k) : mix(a[n], b[n], k)]));
 const vectorMood = (m) => ({ ...m, fog: lin(m.fog), top: lin(m.top), low: lin(m.low), a: lin(m.a), b: lin(m.b), moon: lin(m.moon) });
+const EVENING = HOURS.map(vectorMood);
+const FLIGHT = 6.6; // radius of the dragon's rounds over the lake
 const SUN = norm([0.34, 0.74, 0.62]);
 const smooth = (t) => t * t * (3 - 2 * t);
 
@@ -43,10 +53,13 @@ export class World3D {
     this.random = seeded(99);
     this.mood = vectorMood(MOODS.calm);
     this.moodName = 'calm';
+    this.hour = this.hourGoal = 2; // see HOURS
+    this.awake = 0; // 0 … 1: the dragon has left its peak
     this.cam = null;
     this.focus = { pos: null, yaw: 0, pitch: 0 };
     this.puffs = [];
     this.meteors = 0;
+    this.flashes = []; // lights of the blows in a fight
     this.shake = 0;
     this.heroes = [];
     this.sizes = new Map(); // hero id → smoothed height
@@ -256,6 +269,41 @@ export class World3D {
   setMood(name) {
     this.moodName = MOODS[name] ? name : 'calm';
   }
+  /** 0 day, 1 sunset, 2 night, 3 the mountain is awake. The sky follows slowly, or at once for a match just opened. */
+  setHour(hour, now = false) {
+    this.hourGoal = hour;
+    if (!now) return;
+    this.hour = hour;
+    this.awake = hour > 2 ? 1 : 0;
+    this.mood = { ...this.skyNow() };
+  }
+  skyNow() {
+    if (this.moodName !== 'calm') return vectorMood(MOODS[this.moodName]);
+    const i = Math.min(2, Math.floor(this.hour));
+    return blend(EVENING[i], EVENING[i + 1], this.hour - i);
+  }
+
+  // A blast from the top of the mountain
+  erupt(power = 1) {
+    this.shake = Math.max(this.shake, 0.55 * power);
+    for (let j = 0; j < 46 * power; j++) {
+      const a = this.random() * 6.28, s = 0.5 + this.random() * 2.6;
+      this.puff({ x: Math.cos(a) * 0.5, y: PEAK + 0.5, z: Math.sin(a) * 0.5, vx: Math.cos(a) * s, vy: 6.5 + this.random() * 5.5, vz: Math.sin(a) * s, g: -8.5, life: 1.7 + this.random() * 0.8, size: 0.14 + this.random() * 0.2, col: j % 4 ? [255, 96 + this.random() * 90, 26] : [255, 232, 150], trail: j % 3 ? 0 : 1 });
+    }
+    this.puff({ x: 0, y: PEAK + 1, z: 0, life: 0.7, size: 9 * power, col: [255, 130, 50], a: 0.8, shape: 0.5 });
+  }
+  // Smoke, embers and a blast every few seconds while the mountain is awake
+  volcano(dt) {
+    this.lavaEmit = Math.min(4, (this.lavaEmit || 0) + dt * 30 * this.awake);
+    while (this.lavaEmit > 1) {
+      this.lavaEmit--;
+      const a = this.random() * 6.28, s = this.random();
+      this.puff({ x: Math.cos(a) * 0.7, y: PEAK + 0.4, z: Math.sin(a) * 0.7, vx: Math.cos(a) * (0.4 + s), vy: 3 + this.random() * 4, vz: Math.sin(a) * (0.4 + s), g: -5, life: 1.5, size: 0.13 + s * 0.15, col: [255, 110 + s * 110, 34] });
+      if (this.random() < 0.3) this.puff({ x: (s - 0.5) * 1.2, y: PEAK + 1.6, z: (this.random() - 0.5) * 1.2, vx: 0.7 + s * 0.5, vy: 1.9, vz: -0.3, life: 4.6, size: 1.3 + s * 1.3, col: [70, 46, 64], a: 0.55, cover: 1, wave: s });
+    }
+    this.nextBlast = (this.nextBlast ?? 5) - dt * this.awake;
+    if (this.nextBlast < 0) { this.nextBlast = 5 + this.random() * 5; this.erupt(0.55); }
+  }
 
   // ---------- effects ----------
   puff(o) {
@@ -374,7 +422,13 @@ export class World3D {
       look = mix3(look, target, w * 0.85);
       eye = mix3(eye, add(target, mulS(from, 11)), w * 0.62);
     }
-    if (view.fest) {
+    if (view.fest?.peak) {
+      // a look at the waking mountain
+      const q = clamp(view.fest.progress), w = smooth(clamp(q / 0.2)) * smooth(clamp((1 - q) / 0.2)), from = norm([eye[0] - look[0], 0, eye[2] - look[2]]);
+      const target = [0, PEAK + 1.6, 0], far = view.portrait ? 25 : 21;
+      look = mix3(look, target, w);
+      eye = mix3(eye, add(target, [from[0] * far, view.portrait ? 9 : 7, from[2] * far]), w);
+    } else if (view.fest) {
       // half a turn around the new castle
       const p = T.tiles[view.fest.i], s = plotOf(p), q = clamp(view.fest.progress);
       const w = smooth(clamp(q / 0.14)) * smooth(clamp((1 - q) / 0.14)), a = Math.atan2(-p.m[0], -p.m[1]) + (q - 0.5) * 1.9;
@@ -552,12 +606,15 @@ export class World3D {
     this.time += dt;
     this.resize(dt);
     if (!this.targets.ms) return; // the screen is not laid out yet
-    const goal = vectorMood(MOODS[this.moodName]), k = 1 - Math.exp(-dt * 1.7), m = this.mood;
+    this.hour += (this.hourGoal - this.hour) * (1 - Math.exp(-dt * 0.55));
+    this.awake = clamp(this.awake + (this.hourGoal > 2 && !scene.finale ? dt : -dt) / 2.6);
+    const goal = this.skyNow(), k = 1 - Math.exp(-dt * 1.7), m = this.mood;
     for (const n of Object.keys(goal)) m[n] = Array.isArray(goal[n]) ? mix3(m[n], goal[n], k) : mix(m[n], goal[n], k);
     this.updateStructures(state);
     this.aim(view, dt);
     this.heroes = this.stand(state, anims);
     this.ambience(dt, view.pos);
+    if (this.hourGoal > 2) this.volcano(dt);
     this.placeDice(scene.roll, view);
     this.compose(dt, scene);
     this.render(view);
@@ -571,7 +628,7 @@ export class World3D {
     this.time += dt;
     this.resize(dt);
     if (!this.targets.ms) return; // the screen is not laid out yet
-    const goal = vectorMood(MOODS[view.finale ? 'blood' : this.moodName]), k = 1 - Math.exp(-dt * 3), m = this.mood;
+    const goal = view.finale ? vectorMood(MOODS.blood) : this.skyNow(), k = 1 - Math.exp(-dt * 3), m = this.mood;
     for (const n of Object.keys(goal)) m[n] = Array.isArray(goal[n]) ? mix3(m[n], goal[n], k) : mix(m[n], goal[n], k);
     if (this.arena?.key !== view.key) {
       const zone = this.track.tiles[view.tile.index]?.zone || 'grave';
@@ -619,13 +676,29 @@ export class World3D {
     this.stepPuffs(dt);
     this.shadowFocus = [0, 0, -2];
     this.shadowReach = 12;
-    this.render({ portrait: view.portrait, mode: 'arena', dim: view.dim, focus: view.feet - 0.1, arena: A });
+    this.flashes = this.flashes.filter((q) => (q.t += dt) < q.life);
+    const flashes = this.flashes.map((q) => ({ ...q, k: q.k * (1 - q.t / q.life) ** 2 }));
+    this.render({ portrait: view.portrait, mode: 'arena', dim: view.dim, focus: view.feet - 0.1, arena: { ...A, lights: [...flashes, ...A.lights] } });
+  }
+
+  // A blow on the battle ground: its light falls on the walls and the floor, glowing bits fly, fall and bounce.
+  // x, y: arena units (floor 0, middle of the screen 0). style: { sparks, up, fall, size, life, light, beam }
+  strike(x, y, hex, { sparks = 16, up = 2.4, wide = 2.6, fall = 7, size = 0.075, life = 0.42, light = 1, beam = 0 } = {}) {
+    const c = rgb(hex), hot = c.map((v) => v + (255 - v) * 0.6);
+    this.flashes.push({ p: [x, Math.max(0.6, y), 0.9], c: lin(hex), r: 6, k: 4.2 * light, t: 0, life });
+    for (let j = 0; j < sparks; j++) {
+      const a = this.random() * 6.28, s = 0.4 + this.random() * wide;
+      this.puff({ x, y, z: 0.15 + this.random() * 0.2, vx: Math.cos(a) * s, vy: up * (0.35 + this.random()) + Math.sin(a) * s * 0.4, vz: this.random() * 0.8, g: -fall, life: 0.55 + this.random() * 0.6, size: size * (0.7 + this.random() * 0.8), col: j % 3 ? c : hot, floor: 0.03 });
+    }
+    this.puff({ x, y: y + 0.2, z: 0, life: 0.3, size: 2.6 * light, col: c, a: 0.42, shape: 0.5 });
+    if (beam) this.puff({ x, y: 0, z: -0.2, life: 0.45, size: beam, tall: 9, col: hot, a: 0.95, shape: 1 });
   }
 
   // Particles belong to one scene; the two do not share a coordinate space
   enter(place) {
     if (this.place === place) return;
     this.place = place;
+    this.flashes = [];
     this.puffs = [];
     this.trails.length = 0;
     if (place === 'board') { this.cam = null; this.arena && (this.arena.since = 1e9); }
@@ -711,9 +784,12 @@ export class World3D {
         this.puff2([base[0], base[1] + y - 0.4, base[2]], 1.9 * size, [255, 90, 220], 0.42);
       }
     }
-    // the final boss waits on its peak
-    const roar = scene.finale ? 1 : 0;
-    sprite([0, PEAK, 0], this.atlas.character('monster_elder_dragon', t), 4.7 + roar * 0.5 * Math.sin(t * 6), 1, { light: roar * 0.25 });
+    // the final boss waits on its peak; near the end it circles over the lake
+    const roar = scene.finale ? 1 : 0, off = smooth(this.awake), round = t * 0.42;
+    const at = [Math.cos(round) * FLIGHT * off, PEAK + off * (1.5 + Math.sin(t * 1.7) * 0.45), Math.sin(round) * FLIGHT * off];
+    const way = -Math.sin(round) * this.right[0] + Math.cos(round) * this.right[2]; // it looks where it flies; the drawing faces right
+    sprite(at, this.atlas.character('monster_elder_dragon', t * (1 + off * 1.6)), 4.7 + roar * 0.5 * Math.sin(t * 6), off > 0.3 && way < 0 ? -1 : 1, { light: Math.max(roar * 0.25, off * 0.12), squash: 1 + off * 0.03 * Math.sin(t * 7) });
+    if (off > 0.5 && this.random() < dt * 14) this.puff({ x: at[0], y: at[1] + 1.2, z: at[2], vy: -0.4, life: 1.6, size: 0.12, col: [255, 150, 60], wave: this.random() });
 
     // heroes
     const current = state.players[state.turnIndex], lead = this.heroes.find((h) => h.player.id === current?.id);
@@ -761,10 +837,29 @@ export class World3D {
       this.ring([e.x, 0, e.z], e.r - 0.2 + Math.sin(t * 9) * 0.05, 0.13, '#ffd54a', e.y + TILE_TOP + 0.03);
       this.push(puffs, [end.x, end.y + TILE_TOP, end.z], mulS(this.right, 1.7), [0, 5, 0], [0, 1, 1, 0], [255, 205, 90], 0.55, 1, 0);
     }
+    this.flock(M, t);
     this.upload(M, this.marks);
 
     this.stepPuffs(dt);
     this.shadowFocus = view2focus(this, scene.view);
+  }
+
+  // Gulls circle the island by day, bats after dark. Neither stays when the mountain wakes.
+  flock(M, t) {
+    const night = this.hour > 1.45, many = this.awake > 0.3 ? 0 : 8;
+    const wing = rgb(night ? '#3a2856' : '#ffffff'), body = rgb(night ? '#22153a' : '#dfe8f4');
+    for (let j = 0; j < many; j++) {
+      const way = j % 3 ? 1 : -1, a = t * (0.16 + 0.017 * j) * way + j * 1.9, R = 5.6 + (j % 4) * 1.05 + Math.sin(t * 0.23 + j) * 0.6; // over the lake, not over the road
+      const at = [Math.cos(a) * R, 5.4 + (j % 3) * 0.8 + Math.sin(t * 0.6 + j * 2) * 0.5, Math.sin(a) * R];
+      if (this.eye && Math.hypot(...sub(at, this.eye)) < 11) continue; // never large in front of the camera
+      const glide = Math.sin(t * 0.7 + j * 2.2) > 0.35 && !night, flap = glide ? 0.12 : Math.sin(t * (night ? 15 : 8.5) + j * 1.7) * 0.62;
+      M.at(at[0], at[1], at[2], Math.atan2(-Math.sin(a) * way, Math.cos(a) * way), night ? 0.62 : 0.74);
+      for (const s of [-1, 1]) {
+        const w = [[0, 0, 0.2], [s * 0.55, flap * 0.55, 0.1], [s * 0.55, flap * 0.55, -0.16], [0, 0, -0.16]], tip = [[s * 0.55, flap * 0.55, 0.1], [s * 1.05, flap * 0.5, night ? -0.02 : -0.1], [s * 1.05, flap * 0.5, -0.2], [s * 0.55, flap * 0.55, -0.16]];
+        for (const q of [w, tip]) { M.quad(q, wing, 0.25, null, [0, 1, 0]); M.quad([...q].reverse(), wing, 0.1, null, [0, -1, 0]); }
+      }
+      M.box(0, -0.06, 0.02, 0.13, 0.13, 0.52, body, 0.2);
+    }
   }
 
   stepPuffs(dt) {
@@ -818,7 +913,9 @@ export class World3D {
     list.sort((a, b) => a[0] - b[0]);
     this.lightP = new Float32Array(S.MAX_LIGHTS * 4);
     this.lightC = new Float32Array(S.MAX_LIGHTS * 3);
-    const pulse = 1 + Math.sin(this.time * 9) * 0.04 + Math.sin(this.time * 17) * 0.03;
+    // lamps, windows and lava count for more the darker it gets
+    const night = this.moodName === 'calm' ? smooth(clamp(this.hour - 0.7)) : 0;
+    const pulse = (1 + Math.sin(this.time * 9) * 0.04 + Math.sin(this.time * 17) * 0.03) * (0.85 + 0.75 * night);
     list.slice(0, S.MAX_LIGHTS).forEach(([, l], i) => {
       this.lightP.set([...l.p, l.r], i * 4);
       this.lightC.set(l.c.map((v) => v * l.k * pulse), i * 3);
